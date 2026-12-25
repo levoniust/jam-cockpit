@@ -1,11 +1,33 @@
 // Claude Code or Codex already signed in on this computer. No API key: it uses that program's own plan and limits.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, isAbsolute, join } from 'node:path';
 
 const asText = (messages) => messages.length === 1 ? messages[0].content : messages.map((m) => `<${m.role}>\n${m.content}\n</${m.role}>`).join('\n\n') + '\n\nAnswer the last user message.';
 const quote = (a) => process.platform === 'win32' ? `"${String(a).replace(/"/g, '')}"` : a;
+
+const NAMES = { claude: 'Claude Code', codex: 'Codex' };
+const INSTALL = {
+  claude: process.platform === 'win32' ? 'open PowerShell and run: irm https://claude.ai/install.ps1 | iex' : 'open a terminal and run: curl -fsSL https://claude.ai/install.sh | bash',
+  codex: 'open a terminal and run: npm install -g @openai/codex',
+};
+// Programs installed a minute ago, and apps started from an icon, are often not on the PATH this app got. So the usual folders are searched too.
+export function locate(c, { env = process.env, home = homedir(), platform = process.platform, exists = existsSync } = {}) {
+  const program = c.program || 'claude', win = platform === 'win32', path = String(c.path ?? '').trim().replace(/^"|"$/g, '');
+  if (path && (isAbsolute(path) || /[\\/]/.test(path))) { if (exists(path)) return path; throw new Error(`There is no program at ${path}. Leave that field empty to search for it.`); }
+  const usual = win ? [join(home, '.local', 'bin'), env.APPDATA && join(env.APPDATA, 'npm'), env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links')] : [join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'];
+  const name = path || program;
+  for (const dir of [...String(env.PATH ?? env.Path ?? '').split(delimiter), ...usual]) for (const end of win ? ['.exe', '.cmd'] : ['']) if (dir) { const f = join(dir.replace(/^"|"$/g, ''), name.replace(/\.(exe|cmd)$/i, '') + end); if (exists(f)) return f; }
+  throw new Error(`${NAMES[program]} is not installed on this computer${program === 'claude' ? ' (the Claude desktop app is something else)' : ''}. To install it, ${INSTALL[program]}. Then start "${program}" there once, sign in, and press Refresh here`);
+}
+const ask = (command, args) => new Promise((resolve) => { const win = process.platform === 'win32'; execFile(win ? quote(command) : command, win ? args.map(quote) : args, { shell: win, windowsHide: true, timeout: 20000 }, (e, out, err) => resolve({ code: e ? e.code ?? 1 : 0, text: `${out}\n${err}` })); });
+// Only a clear "no" counts: old versions do not know the question.
+async function signedIn(program, command) {
+  const { code, text } = await ask(command, program === 'codex' ? ['login', 'status'] : ['auth', 'status']);
+  if (program === 'codex' ? code && /not logged in/i.test(text) : /"loggedIn":\s*false/.test(text)) throw new Error(`${NAMES[program]} is installed but not signed in. Open a terminal, run: ${program === 'codex' ? 'codex login' : `${/\s/.test(command) ? `& "${command}"` : command} auth login`}. Then press Refresh here`);
+}
 
 // Runs in an empty folder, with tools switched off: it only has to write text.
 async function* run(command, args, input, signal) {
@@ -43,16 +65,17 @@ async function* run(command, args, input, signal) {
 export default {
   type: 'cli',
   label: 'Claude Code or Codex on this computer',
-  help: 'Uses a program you are already signed in to. It counts against that plan\'s limits.',
+  help: 'Uses the command-line program Claude Code or Codex, if it is installed here and signed in. The Claude and ChatGPT desktop apps are not enough. It counts against that plan\'s limits.',
   fields: [
     { key: 'program', label: 'Program', kind: 'choice', choices: ['claude', 'codex'], default: 'claude' },
-    { key: 'path', label: 'Where it is (optional)', kind: 'text', placeholder: 'found by name' },
+    { key: 'path', label: 'Where it is (optional)', kind: 'text', placeholder: 'found by itself' },
   ],
-  models: async (c) => c.program === 'codex'
-    ? [{ id: 'default', label: 'Codex (its default model)' }]
-    : ['sonnet', 'opus', 'haiku', 'fable'].map((id) => ({ id, label: `Claude ${id[0].toUpperCase()}${id.slice(1)} (Claude Code)` })),
+  async models(c) {
+    await signedIn(c.program || 'claude', locate(c));
+    return c.program === 'codex' ? [{ id: 'default', label: 'Codex (its default model)' }] : ['sonnet', 'opus', 'haiku', 'fable'].map((id) => ({ id, label: `Claude ${id[0].toUpperCase()}${id.slice(1)} (Claude Code)` }));
+  },
   async *chat(c, { model, system, messages, effort, signal }) {
-    const command = c.path || c.program || 'claude';
+    const command = locate(c);
     if (c.program === 'codex') {
       const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', ...(model !== 'default' ? ['-m', model] : []), '-'];
       let usage = null;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+Claude Code and Codex: the app searches the usual install folders, checks that the program is there and signed in before it says "Connected", and explains what to do if not.
+The instruments of a song you open are loaded in the background too.
+
 ## 0.2.0
 New: the narrator has emotions. Models give every line a mood that fits, each narrator style has its own, and the option "Narrator emotion" sets one for the whole show, also for songs you already have. "Hear the narrator" lets you try it.
 Perform starts right away: the narrator is recorded while a song is written or opened, not after you press Perform. Spoken lines are kept, so songs you had before start at once too.

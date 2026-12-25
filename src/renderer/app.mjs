@@ -123,8 +123,7 @@ function rehearseSoon(ms = 1200) {
   rehearseTimer = setTimeout(async () => {
     if (!song || preparing || performer.active || writing) return;
     try {
-      if (S.voice.engine !== 'off') await narrator.rehearse(allLines(song), S.voice, S.options);
-      if (!performer.active && !preparing) await engine.preload([...Object.values(song.layers), song.ending.code]);
+      await Promise.all([engine.preload([...Object.values(song.layers), song.ending.code]), S.voice.engine !== 'off' && narrator.rehearse(allLines(song), S.voice, S.options)]);
     } catch { /* Perform tries again and says what is wrong */ }
   }, ms);
 }

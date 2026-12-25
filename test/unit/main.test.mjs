@@ -8,6 +8,7 @@ import test, { after } from 'node:test';
 import { makeLibrary, makeRecordings, safeName } from '../../src/main/files.mjs';
 import { newKey, readPairLink, signRequest } from '../../src/main/providers/goblin.mjs';
 import anthropic from '../../src/main/providers/anthropic.mjs';
+import { locate } from '../../src/main/providers/cli.mjs';
 import openai from '../../src/main/providers/openai.mjs';
 import { sse } from '../../src/main/providers/sse.mjs';
 import { makeSampleCache } from '../../src/main/samples.mjs';
@@ -19,6 +20,12 @@ after(() => servers.forEach((s) => s.close()));
 const serve = async (fn) => { const s = createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => fn(q, r, b && JSON.parse(b))); }).listen(0, '127.0.0.1'); servers.push(s); await new Promise((r) => s.once('listening', r)); return `http://127.0.0.1:${s.address().port}`; };
 const collect = async (it) => { const out = []; for await (const x of it) out.push(x); return out; };
 
+test('Claude Code is found, or the message says how to get it', () => {
+  const at = (...files) => ({ env: { PATH: '/a' }, home: '/h', platform: 'linux', exists: (f) => files.includes(f.replace(/\\/g, '/')) });
+  assert.equal(locate({}, at('/h/.local/bin/claude')).replace(/\\/g, '/'), '/h/.local/bin/claude'); assert.equal(locate({ program: 'codex' }, at('/a/codex')).replace(/\\/g, '/'), '/a/codex');
+  assert.throws(() => locate({}, at()), /not installed.*claude\.ai\/install.*sign in/s); assert.throws(() => locate({ path: '/x/claude' }, at()), /no program at/);
+  assert.equal(locate({}, { ...at('/h/.local/bin/claude.exe'), platform: 'win32' }).replace(/\\/g, '/'), '/h/.local/bin/claude.exe');
+});
 test('events split in odd places', async () => {
   const bytes = Buffer.from('data: {"a":"é"}\r\n\r\n: note\ndata: x\ndata: y\n\ndata: [DONE]\n\n');
   assert.deepEqual(await collect(sse((async function* () { for (const b of bytes) yield Uint8Array.of(b); })())), ['{"a":"é"}', 'x\ny', '[DONE]']);
