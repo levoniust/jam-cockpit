@@ -18,39 +18,60 @@ function wav(buffer) {
   return new Blob([out.buffer], { type: 'audio/wav' });
 }
 
-window.render = async ({ code, bars, cps }) => {
-  try {
-    const seconds = bars / cps, ctx = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE), failed = new Set();
-    const limiter = new DynamicsCompressorNode(ctx, LIMITER), connect = AudioNode.prototype.connect;
-    connect.call(limiter, ctx.destination);
-    AudioNode.prototype.connect = function (dest, ...rest) { return connect.call(this, dest === ctx.destination ? limiter : dest, ...rest); };
-    setAudioContext(ctx);
-    setSuperdoughAudioController(null); // made again, for this context, by the first sound
-    const missing = await prebake();
-    if (missing.length) return `some sounds could not be loaded (${missing.join(', ')})`;
-    await initAudio({ maxPolyphony: 256 });
-    const { pattern } = await evaluate(code, transpiler);
-    const add = async (from, to) => {
-      const haps = pattern.queryArc(from * cps, to * cps, { _cps: cps }).filter((h) => h.hasOnset()).sort((a, b) => a.whole.begin.valueOf() - b.whole.begin.valueOf());
-      for (const h of haps) {
-        const at = h.whole.begin.valueOf() / cps;
-        h.ensureObjectValue();
-        try { await superdough(h.value, at, h.duration / cps, cps, at); } catch (e) { failed.add(String(e?.message ?? e)); }
-      }
-    };
-    await add(0, 2 * STEP);
-    // Always one step ahead of the sound: stop at `t`, add what comes after the part that is ready, go on.
-    let rendering;
-    for (let t = STEP; t + STEP < seconds; t += STEP) {
-      const pause = ctx.suspend(t);
-      if (rendering) await ctx.resume(); else rendering = ctx.startRendering();
-      await pause;
-      await add(t + STEP, Math.min(t + 2 * STEP, seconds));
+// Plays `code` for some bars into memory. Throws when any sound fails.
+let ready;
+async function play({ code, bars, cps }) {
+  const seconds = bars / cps, ctx = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE), failed = new Set();
+  const limiter = new DynamicsCompressorNode(ctx, LIMITER);
+  connect.call(limiter, ctx.destination);
+  limiters.set(ctx.destination, limiter);
+  setAudioContext(ctx);
+  setSuperdoughAudioController(null); // made again, for this context, by the first sound
+  const missing = await (ready ??= prebake());
+  if (missing.length) throw new Error(`some sounds could not be loaded (${missing.join(', ')})`);
+  await initAudio({ maxPolyphony: 256 });
+  const { pattern } = await evaluate(code, transpiler);
+  const add = async (from, to) => {
+    const haps = pattern.queryArc(from * cps, to * cps, { _cps: cps }).filter((h) => h.hasOnset()).sort((a, b) => a.whole.begin.valueOf() - b.whole.begin.valueOf());
+    for (const h of haps) {
+      const at = h.whole.begin.valueOf() / cps;
+      h.ensureObjectValue();
+      try { await superdough(h.value, at, h.duration / cps, cps, at); } catch (e) { failed.add(String(e?.message ?? e)); }
     }
+  };
+  await add(0, Math.min(2 * STEP, seconds));
+  // Always one step ahead of the sound: stop at `t`, add what comes after the part that is ready, go on.
+  let rendering;
+  for (let t = STEP; t + STEP < seconds; t += STEP) {
+    const pause = ctx.suspend(t);
     if (rendering) await ctx.resume(); else rendering = ctx.startRendering();
-    const buffer = await rendering;
-    if (failed.size) return `part of the song could not be rendered: ${[...failed][0]}`;
-    Object.assign(document.createElement('a'), { href: URL.createObjectURL(wav(buffer)), download: 'song.wav' }).click();
-    return null;
-  } catch (e) { return String(e?.message ?? e); }
+    await pause;
+    await add(t + STEP, Math.min(t + 2 * STEP, seconds));
+  }
+  if (rendering) await ctx.resume(); else rendering = ctx.startRendering();
+  const buffer = await rendering;
+  if (failed.size) throw new Error(`part of the song could not be rendered: ${[...failed][0]}`);
+  return buffer;
+}
+const connect = AudioNode.prototype.connect, limiters = new WeakMap();
+AudioNode.prototype.connect = function (dest, ...rest) { return connect.call(this, limiters.get(dest) ?? dest, ...rest); };
+
+window.render = async (job) => {
+  try {
+    Object.assign(document.createElement('a'), { href: URL.createObjectURL(wav(await play(job))), download: 'song.wav' }).click();
+    return {};
+  } catch (e) { return { error: String(e?.message ?? e) }; }
+};
+
+// How loud each piece of code is while it sounds: the level of its loudest moments (the third loudest 50 ms). null = could not be measured.
+window.measure = async ({ codes, bars, cps }) => {
+  const out = [];
+  for (const code of codes) {
+    try {
+      const b = await play({ code, bars, cps }), l = b.getChannelData(0), r = b.getChannelData(1), n = RATE / 20, slices = [];
+      for (let i = 0; i + n <= l.length; i += n) { let sum = 0; for (let j = i; j < i + n; j++) sum += (l[j] * l[j] + r[j] * r[j]) / 2; slices.push(Math.sqrt(sum / n)); }
+      out.push(slices.sort((x, y) => y - x)[2] ?? 0);
+    } catch { out.push(null); }
+  }
+  return { value: out };
 };

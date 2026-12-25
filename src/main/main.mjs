@@ -117,26 +117,42 @@ const api = {
   fullscreen: async (on) => { win.setFullScreen(on ?? !win.isFullScreen()); return win.isFullScreen(); },
 };
 
-// Renders a song without playing it, in a hidden window of its own: the sound engine can only do one thing at a time.
+// Renders sound without playing it, in a hidden window of its own: the sound engine can only do one thing at a time.
+const hiddenWindows = new Set();
+async function offline(fn, job, before = () => {}) {
+  const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, partition: `render-${fn}` } });
+  hiddenWindows.add(w);
+  serve(w.webContents.session);
+  try {
+    const after = before(w);
+    await w.loadURL('app://jam/render.html');
+    const r = await Promise.race([w.webContents.executeJavaScript(`${fn}(${JSON.stringify(job)})`), new Promise((_r, reject) => { w.once('closed', () => reject(new Error('stopped'))); w.webContents.once('render-process-gone', () => reject(new Error('the renderer crashed'))); })]);
+    if (r.error) throw new Error(r.error);
+    await after;
+    return r.value;
+  } finally { hiddenWindows.delete(w); if (!w.isDestroyed()) w.destroy(); }
+}
+const closeHidden = () => { for (const w of hiddenWindows) w.destroy(); };
 let exporting = null;
 api.exportWav = async ({ title, code, bars, cps }) => {
   if (exporting) throw new Error('an export is already running');
-  const hidden = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, partition: 'render' } });
-  exporting = hidden;
-  const ses = hidden.webContents.session;
-  serve(ses);
+  exporting = {};
   try {
     const path = await library.freeRecording(title, 'wav');
-    const saved = new Promise((resolve, reject) => ses.once('will-download', (_e, item) => { item.setSavePath(path); item.once('done', (_x, state) => (state === 'completed' ? resolve() : reject(new Error(`the export was ${state}`)))); }));
-    saved.catch(() => {});
-    await hidden.loadURL('app://jam/render.html');
-    const error = await hidden.webContents.executeJavaScript(`render(${JSON.stringify({ code, bars, cps })})`);
-    if (error) throw new Error(error);
-    await saved;
+    await offline('render', { code, bars, cps }, (w) => {
+      exporting = w;
+      const saved = new Promise((resolve, reject) => w.webContents.session.once('will-download', (_e, item) => { item.setSavePath(path); item.once('done', (_x, state) => (state === 'completed' ? resolve() : reject(new Error(`the export was ${state}`)))); }));
+      saved.catch(() => {});
+      return saved;
+    });
     return { path };
-  } catch (e) { throw hidden.isDestroyed() ? new Error('stopped') : e; } finally { exporting = null; if (!hidden.isDestroyed()) hidden.destroy(); }
+  } finally { exporting = null; }
 };
-api.exportCancel = async () => exporting?.destroy();
+api.exportCancel = async () => exporting?.destroy?.();
+api.measure = ({ codes, bars, cps }) => {
+  let timer;
+  return offline('measure', { codes, bars, cps }, (w) => { timer = setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 90_000); }).finally(() => clearTimeout(timer));
+};
 
 const ours = (e) => e.senderFrame && e.senderFrame === win?.webContents.mainFrame && new URL(e.senderFrame.url).protocol === 'app:';
 ipcMain.handle('jam', async (e, name, ...args) => {
@@ -178,7 +194,7 @@ function createWindow() {
     await recordings.finishAll();
     win.close();
   });
-  win.on('closed', () => exporting?.destroy());
+  win.on('closed', closeHidden);
   win.loadURL('app://jam/index.html');
 }
 
@@ -199,5 +215,5 @@ app.whenReady().then(async () => {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
-app.on('before-quit', () => exporting?.destroy());
+app.on('before-quit', closeHidden);
 app.on('window-all-closed', () => app.quit());

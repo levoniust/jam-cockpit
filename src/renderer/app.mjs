@@ -1,7 +1,7 @@
 import neonRain from '../../songs/neon-rain.jam';
 import nightBus from '../../songs/night-bus.jam';
 import secondSunrise from '../../songs/second-sunrise.jam';
-import { allLines, arrangement, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
+import { allLines, arrangement, evenOut, layerCode, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
 import { OPTIONS, writeSong } from '../shared/writer.mjs';
 import { Engine } from './engine.mjs';
 import { Narrator } from './narrator.mjs';
@@ -60,18 +60,27 @@ function setSong(s, { from = null, show = true } = {}) {
   $('songInfo').textContent = [`${s.bpm} bpm`, s.key, `${songBars(s)} bars`, clock(songSeconds(s))].filter(Boolean).join(' · ');
   $('sections').replaceChildren(...s.sections.map((x, i) => el('button', { textContent: x.bars, title: `Part ${i + 1}: ${x.layers.join(', ')}${x.say ? `\n"${x.say}"` : ''}\nClick to ${'start here, or to jump here during a show'}`, style: `flex:${x.bars}`, onclick: act(() => (performer.active ? (performer.jump(i), marks()) : perform(i))) })));
   $('strips').replaceChildren(...Object.keys(s.layers).map(strip));
-  if (show && !performer.active) engine.setCode(sectionCode(s, s.sections.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)).layers));
+  if (show && !performer.active) showSection(s.sections.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)).layers);
   buttons();
 }
 function strip(n) {
   const value = () => song.mix?.[n] ?? 1, out = el('output', { textContent: value().toFixed(2) });
   let before = value() || 1;
-  const row = el('div', { className: 'strip' }), slider = el('input', { type: 'range', min: 0, max: 1.6, step: 0.02, value: value(), ariaLabel: n });
-  const set = (v) => { song.mix = { ...song.mix, [n]: v }; out.textContent = v.toFixed(2); slider.value = v; row.classList.toggle('off', !v); performer.refresh(); saveMix(); };
+  const row = el('div', { className: 'strip' }), slider = el('input', { type: 'range', min: 0, max: Math.max(1.6, value() * 1.5), step: 0.02, value: value(), ariaLabel: n });
+  const set = (v) => { song.mix = { ...song.mix, [n]: v }; out.textContent = v.toFixed(2); slider.value = v; row.classList.toggle('off', !v); performer.refresh(); remix(); saveMix(); };
   slider.oninput = () => set(Number(slider.value));
   row.append(el('span', { textContent: n, title: song.layers[n] }), slider, out, el('button', { textContent: 'M', title: 'Mute this layer', onclick: () => { const v = value(); if (v) before = v; set(v ? 0 : before); } }));
   row.classList.toggle('off', !value());
   return row;
+}
+// Outside a show the mixer works on the code in the editor, as long as you have not changed that yourself.
+let shown = '', shownLayers = [], remixTimer;
+function showSection(layers) { shownLayers = layers; shown = sectionCode(song, layers); engine.setCode(shown); }
+function remix() {
+  if (performer.active || engine.code !== shown) return;
+  showSection(shownLayers);
+  clearTimeout(remixTimer);
+  if (engine.playing) remixTimer = setTimeout(act(() => engine.evaluate()), 120);
 }
 let mixTimer;
 const saveMix = () => { clearTimeout(mixTimer); const s = song, f = file; mixTimer = setTimeout(act(async () => { if (f) await jam.saveSong(s.title, formatSong(s), f); }), 800); };
@@ -210,6 +219,12 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
   try {
     await engine.ready;
     const r = await writeSong({ ask, inspect: (c, n) => engine.inspect(c, n), sounds: engine.sounds.filter((n) => !n.startsWith('_')), example: [nightBus, secondSunrise, neonRain][Math.floor(Math.random() * 3)], prompt, options: S.options, current: change ? song : null, log: (t) => { if (!quiet) log(t); } });
+    if (job.stopped) throw new Error('stopped');
+    if (!quiet) log('Listening to each layer...');
+    try {
+      const levels = await jam.measure({ codes: Object.keys(r.song.layers).map((n) => layerCode(r.song, n)), bars: 8, cps: r.song.bpm / 240 }), changed = evenOut(r.song, levels);
+      if (changed.length && !quiet) log(`Loudness corrected: ${changed.join(', ')}.`);
+    } catch (e) { if (!quiet) log(`The loudness was not checked (${e.message}).`); }
     if (job.stopped) throw new Error('stopped');
     const name = await jam.saveSong(r.song.title, formatSong(r.song));
     if (r.dropped.length) log(`Left out, because it could not be repaired: ${r.dropped.join(', ')}.`);
@@ -379,4 +394,4 @@ loadModels().catch(fail);
 if (!saved.voice) jam.voices({ engine: 'system' }).then((l) => { if (!l.length) throw new Error('none'); }).catch(() => { S.voice.engine = 'off'; log('This computer has no built-in voice, so the narrator is off. You can connect a speech server in Settings.'); });
 buttons();
 // For the automatic tests (test/app.mjs); the window's own code never uses it.
-window.cockpit = { exportWav, radio, radioOff, setSong, engine, narrator, performer, recorder, visuals, S, perform, compose, load, stopAll, get song() { return song; } };
+window.cockpit = { evenOut, layerCode, exportWav, radio, radioOff, setSong, engine, narrator, performer, recorder, visuals, S, perform, compose, load, stopAll, get song() { return song; } };

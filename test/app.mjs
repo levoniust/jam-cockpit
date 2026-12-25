@@ -68,6 +68,13 @@ if (!only || only === 'stop') await step('quick export has all sounds', async ()
   assert.equal(l.length, 228); // 19 bars at 200 bpm
   assert.ok(Math.max(...l) > 0.05); assert.ok(Math.max(...l.slice(196, 210)) > 0.01, 'the last chord sounds'); assert.ok(Math.max(...l.slice(-3)) < 0.01, 'it ends in silence');
 });
+if (!only || only === 'stop') await step('a broken recording is replaced, and loudness is measured', async () => {
+  const r = await page.evaluate(async () => {
+    const code = 'note("<b5 d6 e5>").s("gm_vibraphone").gain(.3)', t = performance.now(), loaded = await cockpit.engine.preload([code]);
+    return { loaded, levels: await jam.measure({ codes: [code, code.replace('.3', '.03'), 's("nosuchsound")'], bars: 4, cps: 0.5 }), seconds: (performance.now() - t) / 1000 };
+  });
+  assert.deepEqual(r.loaded.failed, []); assert.ok(r.levels[0] > 0.005 && r.levels[0] > r.levels[1] * 5, JSON.stringify(r.levels)); assert.ok(!r.levels[2]); assert.ok(r.seconds < 20);
+});
 if (!only || only === 'stop') await step('the built-in voice', async () => {
   const r = await page.evaluate(async () => { try { await cockpit.narrator.prepare(['Good evening.'], { engine: 'system' }); return { ok: true, names: await jam.voices({ engine: 'system' }) }; } catch (e) { return { error: e.message }; } });
   if (process.platform !== 'linux') assert.ok(r.ok && r.names.length, r.error); else assert.ok(r.ok || /espeak-ng/.test(r.error), r.error);

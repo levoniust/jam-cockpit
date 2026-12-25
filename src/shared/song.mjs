@@ -168,3 +168,17 @@ export function typingChunk(start, docs, seconds) {
   while (chunk < 60 && typingSeconds(start, docs, chunk) > seconds) chunk++;
   return chunk;
 }
+
+// Models cannot hear. levels: how loud each layer is on its own (null = unknown). The limits are just outside what good songs use (soft rain 0.0009, a strong kick 0.59), so only clear mistakes are corrected.
+export const LOUDNESS = { low: 0.0008, high: 0.65 };
+export function evenOut(s, levels) {
+  const changed = [];
+  Object.keys(s.layers).forEach((n, i) => {
+    const l = levels[i], { low, high } = LOUDNESS;
+    if (!(l > 0.00002) || (l >= low && l <= high)) return;
+    const by = l < low ? Math.min(low / l, 20) : high / l;
+    s.mix = { ...s.mix, [n]: Number(((s.mix?.[n] ?? 1) * by).toFixed(2)) };
+    changed.push(`${n} ${l < low ? 'up' : 'down'}`);
+  });
+  return changed;
+}

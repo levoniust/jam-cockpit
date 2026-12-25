@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
-import { codeProblem, editSteps, formatSong, parseSong, sectionCode, splitDiff, tidySong, typingChunk, typingSeconds } from '../../src/shared/song.mjs';
+import { codeProblem, editSteps, evenOut, formatSong, parseSong, sectionCode, splitDiff, tidySong, typingChunk, typingSeconds } from '../../src/shared/song.mjs';
 
 const dir = new URL('../../songs/', import.meta.url), songs = readdirSync(dir).map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]);
 test('the example songs are correct and survive a round trip', () => {
@@ -31,3 +31,7 @@ test('typed edits end exactly at the wanted text', () => {
   }
 });
 test('typing gets faster when there is little time', () => { const c = typingChunk('', ['x'.repeat(3000)], 4); assert.ok(typingSeconds('', ['x'.repeat(3000)], c) <= 4); assert.ok(c > 5); });
+test('only layers that are clearly too quiet or too loud are corrected', () => {
+  const s = { layers: { a: 'x', b: 'x', c: 'x', d: 'x', e: 'x' }, mix: { a: 2 } };
+  assert.deepEqual(evenOut(s, [0.0004, 0.1, 1.3, null, 0]), ['a up', 'c down']); assert.deepEqual(s.mix, { a: 4, c: 0.5 });
+});

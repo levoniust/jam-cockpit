@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('jam', {
     return { done: call('chat')(id, request).finally(() => listeners.delete(id)), cancel: () => ipcRenderer.send('chat-cancel', id) };
   },
   voices: call('voices'), speak: call('speak'), setSecret: call('setSecret'),
-  songs: call('songs'), loadSong: call('loadSong'), saveSong: call('saveSong'), deleteSong: call('deleteSong'), importSong: call('importSong'), exportCode: call('exportCode'), exportWav: call('exportWav'), exportCancel: call('exportCancel'),
+  songs: call('songs'), loadSong: call('loadSong'), saveSong: call('saveSong'), deleteSong: call('deleteSong'), importSong: call('importSong'), exportCode: call('exportCode'), exportWav: call('exportWav'), measure: call('measure'), exportCancel: call('exportCancel'),
   recordStart: call('recordStart'), recordFinish: call('recordFinish'), recordChunk: (id, chunk) => ipcRenderer.send('record-chunk', id, chunk),
   show: call('show'), openFolder: call('openFolder'), chooseFolder: call('chooseFolder'), openLink: call('openLink'), cacheSize: call('cacheSize'), clearCache: call('clearCache'), fullscreen: call('fullscreen'),
 });
