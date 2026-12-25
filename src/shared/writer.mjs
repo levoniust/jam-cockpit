@@ -18,7 +18,7 @@ export function songRequest(prompt, o) {
   if (o.key) want.push(`Key: ${o.key}`);
   want.push(o.bpm ? `Tempo: ${o.bpm} bpm` : 'Tempo: you choose what fits');
   const bars = (bpm) => Math.round((o.minutes * bpm) / 4 / 8) * 8;
-  want.push(`Length: about ${o.minutes} minutes. That is about ${o.bpm ? bars(o.bpm) : `${bars(90)} bars in total at 90 bpm, ${bars(120)} bars at 120 bpm`}. Add up your sections and check`);
+  want.push(`Length: about ${o.minutes} minutes. That is about ${o.bpm ? `${bars(o.bpm)} bars in total` : `${bars(90)} bars in total at 90 bpm, ${bars(120)} bars at 120 bpm`}. Add up your sections and check`);
   if (o.waves) want.push(`Shape: build up, then drop back to something quiet, and come back stronger. Do this ${o.waves} time${o.waves > 1 ? 's' : ''}`);
   want.push(o.narrator === 'off' ? 'Narrator: none. Leave the third column of every section and "say" empty'
     : `Narrator: ${o.narrator === 'few' ? 'three to five short lines in the whole song, including the first section and the ending. Leave the others empty' : 'one short line for every section and for the ending'}${o.tone ? `. Style: ${o.tone}` : ''}`);
@@ -65,7 +65,7 @@ MAKE IT WORTH HEARING
 - Give the second half something new: another chord loop with its own bass and tune, or a key change. Name them bass2, chords2, lead2.
 - All notes fit the key. Write original music; for a named artist take the mood, tempo and instruments, never the melody.
 
-EXAMPLE
+EXAMPLE (for the format. Do not reuse its notes, words or order of layers)
 ${example.trim()}
 `;
 
@@ -80,7 +80,11 @@ export function overlay(song, text) {
 }
 
 const distance = (a, b) => { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } } return d[b.length]; };
-export const similar = (name, known, n = 4) => known.map((k) => [k.includes(name) || name.includes(k) ? 1 : distance(name, k), k]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
+// Shared words count most: gm_organ -> gm_church_organ, gm_drawbar_organ.
+export const similar = (name, known, n = 4) => {
+  const words = name.split('_').filter((w) => w.length > 2);
+  return known.map((k) => [words.some((w) => k.includes(w)) || name.includes(k) ? distance(name, k) / 100 : distance(name, k), k]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
+};
 
 export async function checkSong(song, inspect, sounds = []) {
   const problems = songProblems(song), broken = new Set();

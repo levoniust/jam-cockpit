@@ -129,7 +129,8 @@ const ordered = (s, names) => Object.keys(s.layers).filter((n) => names.includes
 export const stackCode = (s, names) => `stack(\n${ordered(s, names).map((n) => `  ${layerCode(s, n)}`).join(',\n')}\n)`;
 export const sectionCode = (s, names) => `${head(s)}${stackCode(s, names)}\n`;
 export const endingCode = (s) => `${head(s)}${s.ending.code}\n`;
-export const wholeSongCode = (s) => `${head(s)}arrange(\n${[...s.sections.map((x) => `[${x.bars}, ${stackCode(s, x.layers)}]`), `[${s.ending.loop}, ${s.ending.code}]`].join(',\n')}\n)\n`;
+export const arrangement = (s) => `arrange(\n${[...s.sections.map((x) => `[${x.bars}, ${stackCode(s, x.layers)}]`), `[${s.ending.loop}, ${s.ending.code}]`].join(',\n')}\n)`;
+export const wholeSongCode = (s) => `${head(s)}${arrangement(s)}\n`;
 export const songBars = (s) => s.sections.reduce((a, x) => a + x.bars, 0);
 export const songSeconds = (s) => ((songBars(s) + s.ending.ring + s.ending.tail) * 240) / s.bpm;
 export const allLines = (s) => [...new Set([...s.sections.map((x) => x.say), s.ending.say].filter(Boolean))];

@@ -38,8 +38,8 @@ canvas { display: block; width: 100%; min-height: 0; } #spectrum { flex: 2; heig
 #editor { flex: 1; min-height: 0; overflow: auto; border-radius: 6px; border: 1px solid var(--line); } #editor .cm-editor { height: 100%; }
 #editor.edited { border-color: var(--dim); }
 #error { color: var(--bad); white-space: pre-wrap; max-height: 80px; overflow: auto; user-select: text; }
-#mixer { flex: none; } #strips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; padding-top: 8px; max-height: 170px; overflow-y: auto; }
-.strip { display: grid; grid-template-columns: 70px 1fr 30px auto; gap: 6px; align-items: center; } .strip span { overflow: hidden; text-overflow: ellipsis; } .strip.off span { color: var(--dim); } .strip button { padding: 0 7px; } .strip output { font-size: 11px; color: var(--dim); text-align: right; }
+#mixer { flex: none; } #strips { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 20px; padding-top: 8px; max-height: 170px; overflow-y: auto; }
+.strip { display: grid; grid-template-columns: 70px minmax(0, 1fr) 30px auto; gap: 6px; align-items: center; } .strip span { overflow: hidden; text-overflow: ellipsis; } .strip.off span { color: var(--dim); } .strip button { padding: 0 7px; } .strip input { width: 100%; min-width: 0; } .strip output { font-size: 11px; color: var(--dim); text-align: right; }
 dialog { width: min(680px, 92vw); max-height: 88vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0; } dialog[open] { display: flex; flex-direction: column; } dialog::backdrop { background: rgba(4, 6, 10, .65); }
 dialog header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); } h2 { margin: 0; font-size: 16px; } h3 { margin: 18px 0 8px; font-size: 14px; }
 .body { padding: 12px 16px 16px; overflow-y: auto; } .body h3:first-child { margin-top: 0; } .body p { margin: 6px 0; color: var(--dim); } .body .field { margin-bottom: 8px; } .body .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }

@@ -97,7 +97,10 @@ export default {
   },
   async models(c) {
     const s = state(c), hosts = await hostsOf(s);
-    const lists = await Promise.allSettled(hosts.map((h) => get(s, h, '/api/models')));
+    const lists = await Promise.allSettled(hosts.map(async (h) => {
+      // Right after pairing, the other computers need a few seconds to hear about this app.
+      for (let i = 0; ; i++) try { return await get(s, h, '/api/models'); } catch (e) { if (i === 3 || !/no longer paired/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 2000)); }
+    }));
     const out = [];
     lists.forEach((r, i) => {
       if (r.status !== 'fulfilled') return;

@@ -30,6 +30,7 @@ export function makeLibrary(folder, builtin) {
       return basename(path);
     },
     path: (file) => inDir(file),
+    async freeRecording(title, ext) { const d = join(folder(), 'recordings'); await mkdir(d, { recursive: true }); return free(d, safeName(title), ext); },
     async exportCode(title, code) { await mkdir(dir(), { recursive: true }); const p = free(dir(), safeName(title), 'strudel.js'); await writeFile(p, code); return p; },
   };
 }

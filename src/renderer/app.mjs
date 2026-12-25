@@ -1,5 +1,7 @@
+import neonRain from '../../songs/neon-rain.jam';
 import nightBus from '../../songs/night-bus.jam';
-import { allLines, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
+import secondSunrise from '../../songs/second-sunrise.jam';
+import { allLines, arrangement, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
 import { OPTIONS, writeSong } from '../shared/writer.mjs';
 import { Engine } from './engine.mjs';
 import { Narrator } from './narrator.mjs';
@@ -85,7 +87,7 @@ setInterval(() => {
 // ---------- the show
 let preparing = false, writing = null;
 function buttons() {
-  $('perform').disabled = !song || preparing || performer.active; $('perform').textContent = preparing ? 'Getting ready...' : performer.active ? 'Performing' : 'Perform';
+  $('perform').disabled = !song || preparing || performer.active; $('radio').disabled = !song || (preparing && !onAir); $('perform').textContent = preparing ? 'Getting ready...' : performer.active ? 'Performing' : 'Perform';
   $('play').disabled = preparing || performer.active;
   $('write').disabled = !!writing; $('change').disabled = !!writing || !song; $('cancel').hidden = !writing;
   $('record').classList.toggle('on', recorder.active); $('record').textContent = recorder.active ? 'Stop recording' : 'Record'; $('recordWhat').disabled = recorder.active;
@@ -135,14 +137,13 @@ async function perform(from = 0) {
   }
   return report;
 }
-const stopAll = () => { radio(false); performer.stop(); narrator.stop(); buttons(); };
+const stopAll = () => { radioOff(); performer.stop(); narrator.stop(); buttons(); };
 $('perform').onclick = act(() => perform());
 $('play').onclick = act(() => engine.start());
 $('stop').onclick = stopAll;
 $('record').onclick = act(async () => { if (recorder.active) return void (await stopRecording()); await recorder.prepare(recordOptions()); await engine.ctx.resume(); await startRecording(); });
 $('recordWhat').value = S.record.what; $('recordWhat').onchange = (e) => { S.record.what = e.target.value; save(); };
 $('autoRecord').checked = S.record.auto; $('autoRecord').onchange = (e) => { S.record.auto = e.target.checked; save(); };
-let radio = () => {};
 
 // ---------- options
 const LISTS = {
@@ -189,7 +190,7 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
   if (!S.model) { connectionsDialog(); throw new Error('Choose a model first. Your songs and the examples play without one.'); }
   if (change && !prompt.trim()) throw new Error('Type what should change, for example: "more bass, and a longer quiet part".');
   const job = { cancel: () => {} }, { connection, model } = S.model;
-  writing = job; buttons();
+  writing = job; buttons(); $('options').open = false;
   const p = log(change ? 'Changing the song...' : 'Writing a song...'), live = el('pre'), since = Date.now();
   logBox.append(live);
   let words = 0, thinking = false;
@@ -204,11 +205,11 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
       onEvent(e);
     });
     job.cancel = () => { job.stopped = true; chat.cancel(); };
-    return { ...(await chat.done), text };
+    return await chat.done;
   };
   try {
     await engine.ready;
-    const r = await writeSong({ ask, inspect: (c, n) => engine.inspect(c, n), sounds: engine.sounds.filter((n) => !n.startsWith('_')), example: nightBus, prompt, options: S.options, current: change ? song : null, log: (t) => { if (!quiet) log(t); } });
+    const r = await writeSong({ ask, inspect: (c, n) => engine.inspect(c, n), sounds: engine.sounds.filter((n) => !n.startsWith('_')), example: [nightBus, secondSunrise, neonRain][Math.floor(Math.random() * 3)], prompt, options: S.options, current: change ? song : null, log: (t) => { if (!quiet) log(t); } });
     if (job.stopped) throw new Error('stopped');
     const name = await jam.saveSong(r.song.title, formatSong(r.song));
     if (r.dropped.length) log(`Left out, because it could not be repaired: ${r.dropped.join(', ')}.`);
@@ -227,6 +228,43 @@ $('write').onclick = act(async () => ready(await compose()));
 $('change').onclick = act(async () => ready(await compose({ change: true })));
 $('cancel').onclick = () => writing?.cancel();
 $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !writing) $('write').click(); };
+
+// ---------- radio: song after song, the next one is written while this one plays
+let onAir = null;
+function radioOff() { if (!onAir) return; if (onAir.writing) writing?.cancel(); onAir = null; $('radio').ariaPressed = false; }
+async function fromLibrary(played) {
+  const all = (await jam.songs()).filter((x) => x.title !== song?.title), fresh = all.filter((x) => !played.includes(x.title)), pool = fresh.length ? fresh : all;
+  if (!pool.length) return { song, file };
+  const x = pool[Math.floor(Math.random() * pool.length)], s = parseSong(await jam.loadSong(x.file, x.builtin)).song;
+  return { song: s, file: x.builtin ? null : x.file };
+}
+async function radio() {
+  const me = (onAir = { played: [], writing: false });
+  $('radio').ariaPressed = true;
+  log(S.model ? 'Radio on. The next song is written while this one plays.' : 'Radio on. It plays your songs. Connect a model to get new ones.');
+  const next = async () => {
+    if (!S.model || writing) return fromLibrary(me.played);
+    me.writing = true;
+    const wish = $('prompt').value.trim(), before = me.played.slice(-8).join(', ');
+    try { return await compose({ quiet: true, prompt: `${wish || 'Surprise me.'}${before ? `\nThis is a radio show. Already played: ${before}. Make this one clearly different: another groove, key and set of sounds.` : ''}` }); } catch (e) {
+      if (e.message !== 'stopped') log(`No new song this time (${e.message}). Playing one from the library.`, 'bad');
+      return fromLibrary(me.played);
+    } finally { me.writing = false; }
+  };
+  try {
+    let current = performer.active ? null : { song, file };
+    while (onAir === me) {
+      me.played.push(current?.song.title ?? song.title);
+      const coming = next();
+      coming.catch(() => {});
+      if (current) { setSong(current.song, { from: current.file }); if (!(await perform())) break; } else while (performer.active && onAir === me) await new Promise((r) => setTimeout(r, 200));
+      if (onAir !== me) break;
+      if (me.writing) log('Waiting for the next song to be finished...');
+      current = await coming;
+    }
+  } finally { if (onAir === me) radioOff(); }
+}
+$('radio').onclick = act(() => (onAir ? radioOff() : radio()));
 
 // ---------- dialogs
 const dialog = $('dialog');
@@ -300,9 +338,19 @@ async function settingsDialog() {
 $('settings').onclick = act(settingsDialog);
 
 const load = (textIn, from = null) => { const { song: s, problems } = parseSong(textIn); tidySong(s); const left = parseSong(formatSong(s)).problems; if (left.length) throw new Error(`This song has mistakes: ${left[0] ?? problems[0]}`); setSong(s, { from }); };
+async function exportWav() {
+  if (!song) return;
+  const since = Date.now(), p = log(`Making a WAV of "${song.title}" (music only)...`), cancel = el('button', { textContent: 'Cancel', onclick: () => jam.exportCancel() });
+  p.append(cancel);
+  try {
+    const bars = songBars(song) + song.ending.ring + song.ending.tail;
+    const { path } = await jam.exportWav({ title: song.title, code: arrangement(song), bars, cps: song.bpm / 240 });
+    log(`Saved ${path.split(/[\\/]/).pop()}, ${clock(songSeconds(song))} of music in ${clock((Date.now() - since) / 1000)}.`, 'good', el('button', { textContent: 'Show file', onclick: act(() => jam.show(path)) }));
+  } catch (e) { if (/stopped/.test(e.message)) log('Export cancelled.'); else throw e; } finally { cancel.remove(); }
+}
 async function libraryDialog() {
   const songs = await jam.songs(), locked = performer.active || preparing;
-  openDialog('Songs', el('div', { className: 'row' }, button('Edit this song as text', async () => { if (song) songText(); }), button('Open a file', async () => { const t = await jam.importSong(); if (t) { load(t); file = await jam.saveSong(song.title, formatSong(song)); dialog.close(); } }), button('Export as Strudel code', async (b) => { if (song) note(b, `Saved: ${await jam.exportCode(song.title, wholeSongCode(song))}`, 'good'); }), button('Open folder', () => jam.openFolder('songs'))),
+  openDialog('Songs', el('div', { className: 'row' }, button('Edit this song as text', async () => { if (song) songText(); }), button('Open a file', async () => { const t = await jam.importSong(); if (t) { load(t); file = await jam.saveSong(song.title, formatSong(song)); dialog.close(); } }), button('Export as Strudel code', async (b) => { if (song) note(b, `Saved: ${await jam.exportCode(song.title, wholeSongCode(song))}`, 'good'); }), button('Quick WAV', async () => { dialog.close(); await exportWav(); }), button('Open folder', () => jam.openFolder('songs'))),
     ...(locked ? [el('p', { textContent: 'Stop the show to open another song.' })] : []),
     ...songs.map((s) => el('div', { className: 'item' }, el('span', {}, s.title, el('small', { textContent: s.builtin ? 'example' : new Date(s.changed).toLocaleString() })),
       Object.assign(button('Open', async () => { load(await jam.loadSong(s.file, s.builtin), s.builtin ? null : s.file); dialog.close(); }), { disabled: locked }), s.builtin ? null : button('Delete', async () => { await jam.deleteSong(s.file); if (file === s.file) file = null; libraryDialog(); }))));
@@ -328,6 +376,7 @@ load(nightBus);
 log('Press Perform for the example song, or describe your own.');
 engine.ready.then((missing) => { if (missing.length) log(`Some sounds could not be loaded (${missing.join(', ')}). Is there internet? They are kept after the first time.`, 'bad'); }).catch(fail);
 loadModels().catch(fail);
+if (!saved.voice) jam.voices({ engine: 'system' }).then((l) => { if (!l.length) throw new Error('none'); }).catch(() => { S.voice.engine = 'off'; log('This computer has no built-in voice, so the narrator is off. You can connect a speech server in Settings.'); });
 buttons();
 // For the automatic tests (test/app.mjs); the window's own code never uses it.
-window.cockpit = { engine, narrator, performer, recorder, visuals, S, perform, compose, load, stopAll, get song() { return song; } };
+window.cockpit = { exportWav, radio, radioOff, setSong, engine, narrator, performer, recorder, visuals, S, perform, compose, load, stopAll, get song() { return song; } };

@@ -9,14 +9,14 @@ contextBridge.exposeInMainWorld('jam', {
   info: call('info'),
   settings: call('settings'), saveSettings: call('saveSettings'),
   connections: call('connections'), saveConnection: call('saveConnection'), removeConnection: call('removeConnection'), models: call('models'), findLocal: call('findLocal'),
-  // onEvent gets {text} and {thinking}. Resolves with {stop, usage}. The returned object can cancel.
+  // onEvent gets {text} and {thinking}. Resolves with {text, stop, usage}. The returned object can cancel.
   chat(request, onEvent) {
     const id = next++;
     listeners.set(id, onEvent);
     return { done: call('chat')(id, request).finally(() => listeners.delete(id)), cancel: () => ipcRenderer.send('chat-cancel', id) };
   },
   voices: call('voices'), speak: call('speak'), setSecret: call('setSecret'),
-  songs: call('songs'), loadSong: call('loadSong'), saveSong: call('saveSong'), deleteSong: call('deleteSong'), importSong: call('importSong'), exportCode: call('exportCode'),
+  songs: call('songs'), loadSong: call('loadSong'), saveSong: call('saveSong'), deleteSong: call('deleteSong'), importSong: call('importSong'), exportCode: call('exportCode'), exportWav: call('exportWav'), exportCancel: call('exportCancel'),
   recordStart: call('recordStart'), recordFinish: call('recordFinish'), recordChunk: (id, chunk) => ipcRenderer.send('record-chunk', id, chunk),
   show: call('show'), openFolder: call('openFolder'), chooseFolder: call('chooseFolder'), openLink: call('openLink'), cacheSize: call('cacheSize'), clearCache: call('clearCache'), fullscreen: call('fullscreen'),
 });

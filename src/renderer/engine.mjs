@@ -13,6 +13,7 @@ import { aliasBank, getAudioContext, getSampleBuffer, initAudio, registerSynthSo
 const CDN = 'jamcache://strudel.b-cdn.net';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export const LIMITER = { threshold: -2, knee: 0, ratio: 20, attack: 0.002, release: 0.12 };
 export function makeBus(ctx) {
   const gain = (v = 1) => new GainNode(ctx, { gain: v });
   const bus = { ctx, music: gain(), duck: gain(), voice: gain(), mix: gain(), tap: gain(), musicTap: gain(), speakers: gain(), analyser: new AnalyserNode(ctx, { fftSize: 8192, smoothingTimeConstant: 0, minDecibels: -95, maxDecibels: -15 }) };
@@ -22,7 +23,7 @@ export function makeBus(ctx) {
   bus.mix.connect(bus.analyser);
   bus.mix.connect(bus.tap);
   // A limiter on the way to the speakers and the recording keeps a loud song from clipping.
-  const limiter = new DynamicsCompressorNode(ctx, { threshold: -2, knee: 0, ratio: 20, attack: 0.002, release: 0.12 });
+  const limiter = new DynamicsCompressorNode(ctx, LIMITER);
   bus.mix.disconnect(bus.tap);
   bus.mix.connect(limiter);
   limiter.connect(bus.tap);
@@ -37,7 +38,7 @@ export function makeBus(ctx) {
 }
 
 let prebaked;
-async function prebake() {
+export async function prebake() {
   await evalScope(controls, import('@strudel/core'), import('@strudel/mini'), import('@strudel/tonal'), import('@strudel/draw'), import('@strudel/webaudio'), import('@strudel/codemirror'), import('@strudel/soundfonts'));
   setSoundfontUrl('jamcache://felixroos.github.io/webaudiofontdata/sound');
   await Promise.all([registerSynthSounds(), registerZZFXSounds(), registerSoundfonts()]);

@@ -1,0 +1,31 @@
+name: build
+on:
+  push: { branches: [main], tags: ['v*'] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ os: windows-latest, dist: win }, { os: ubuntu-latest, dist: linux }] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js && node node_modules/esbuild/install.js
+      - run: npm test
+      - run: npm run dist:${{ matrix.dist }}
+      - name: Test the packaged app (always muted)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then EXE="$PWD/release/win-unpacked/Jam Cockpit.exe"; X=; else EXE="$PWD/release/linux-unpacked/jam-cockpit"; X="xvfb-run -a -s '-screen 0 1600x1000x24'"; fi
+          code=0
+          for part in sound video stop radio; do echo "== $part"; eval "$X node test/app.mjs --only=$part --exe=\"\$EXE\"" || code=1; done
+          exit $code
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'jam-cockpit-${{ matrix.dist }}', path: "release/Jam-Cockpit-*", retention-days: 14 }

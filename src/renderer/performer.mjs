@@ -68,6 +68,7 @@ export class Performer extends EventTarget {
           await type(code, typingChunk('', [code], 6));
           await engine.start();
           run.started = true;
+          run.good = code;
         } else {
           const planned = entered + prev.bars;
           const docs = editSteps(song, prev.layers, s.layers), now = sectionCode(song, prev.layers);
@@ -81,6 +82,7 @@ export class Performer extends EventTarget {
           const want = sectionCode(song, s.layers);
           if (engine.code !== want) engine.setCode(want);
           await engine.evaluate();
+          run.good = want;
           if (entered > planned && !run.skipped) report.slipped.push({ section: i, planned, bar: entered });
           run.skipped = false;
         }
@@ -106,6 +108,7 @@ export class Performer extends EventTarget {
       return report;
     } finally {
       this.run = null;
+      if (run.stopped && run.good) engine.setCode(run.good); // not the half-typed next change
       if (run.stopped || !engine.playing) engine.stop();
       this.emit('done', report);
     }

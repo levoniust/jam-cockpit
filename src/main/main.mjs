@@ -88,11 +88,13 @@ const api = {
     chats.set(id, abort);
     const block = powerSaveBlocker.start('prevent-app-suspension');
     try {
-      let end = { stop: 'end' };
+      let end = { stop: 'end' }, text = ''; // the events are only for watching: they can arrive after this answer
       for await (const e of p.chat(c, { model, system, messages, creativity, effort, maxTokens, signal: abort.signal })) {
-        if (e.stop) end = e; else win?.webContents.send('chat', id, e);
+        if (e.stop) { end = e; continue; }
+        if (e.text) text += e.text;
+        win?.webContents.send('chat', id, e);
       }
-      return end;
+      return { ...end, text };
     } catch (e) { throw abort.signal.aborted ? new Error('stopped') : e; } finally { chats.delete(id); powerSaveBlocker.stop(block); }
   },
 
@@ -115,6 +117,27 @@ const api = {
   fullscreen: async (on) => { win.setFullScreen(on ?? !win.isFullScreen()); return win.isFullScreen(); },
 };
 
+// Renders a song without playing it, in a hidden window of its own: the sound engine can only do one thing at a time.
+let exporting = null;
+api.exportWav = async ({ title, code, bars, cps }) => {
+  if (exporting) throw new Error('an export is already running');
+  const hidden = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, partition: 'render' } });
+  exporting = hidden;
+  const ses = hidden.webContents.session;
+  serve(ses);
+  try {
+    const path = await library.freeRecording(title, 'wav');
+    const saved = new Promise((resolve, reject) => ses.once('will-download', (_e, item) => { item.setSavePath(path); item.once('done', (_x, state) => (state === 'completed' ? resolve() : reject(new Error(`the export was ${state}`)))); }));
+    saved.catch(() => {});
+    await hidden.loadURL('app://jam/render.html');
+    const error = await hidden.webContents.executeJavaScript(`render(${JSON.stringify({ code, bars, cps })})`);
+    if (error) throw new Error(error);
+    await saved;
+    return { path };
+  } catch (e) { throw hidden.isDestroyed() ? new Error('stopped') : e; } finally { exporting = null; if (!hidden.isDestroyed()) hidden.destroy(); }
+};
+api.exportCancel = async () => exporting?.destroy();
+
 const ours = (e) => e.senderFrame && e.senderFrame === win?.webContents.mainFrame && new URL(e.senderFrame.url).protocol === 'app:';
 ipcMain.handle('jam', async (e, name, ...args) => {
   if (!ours(e) || !Object.hasOwn(api, name)) return { error: 'not allowed' };
@@ -122,6 +145,18 @@ ipcMain.handle('jam', async (e, name, ...args) => {
 });
 ipcMain.on('chat-cancel', (e, id) => { if (ours(e)) chats.get(id)?.abort(); });
 ipcMain.on('record-chunk', (e, id, chunk) => { if (ours(e)) recordings.write(id, chunk); });
+
+const served = new WeakSet();
+function serve(ses) {
+  if (served.has(ses)) return;
+  served.add(ses);
+  ses.protocol.handle('app', async (req) => {
+    const file = normalize(join(dist, decodeURIComponent(new URL(req.url).pathname)));
+    if (!file.startsWith(dist + sep)) return new Response('no', { status: 403 });
+    try { return new Response(await readFile(file), { headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': CSP } }); } catch { return new Response('not found', { status: 404 }); }
+  });
+  ses.protocol.handle('jamcache', (req) => samples.handle(req));
+}
 
 function createWindow() {
   const b = settings.all().window ?? {};
@@ -143,6 +178,7 @@ function createWindow() {
     await recordings.finishAll();
     win.close();
   });
+  win.on('closed', () => exporting?.destroy());
   win.loadURL('app://jam/index.html');
 }
 
@@ -155,12 +191,7 @@ app.whenReady().then(async () => {
   providers = await loadProviders(join(data, 'plugins'));
   nativeTheme.themeSource = 'dark';
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
-  protocol.handle('app', async (req) => {
-    const file = normalize(join(dist, decodeURIComponent(new URL(req.url).pathname)));
-    if (!file.startsWith(dist + sep)) return new Response('no', { status: 403 });
-    try { return new Response(await readFile(file), { headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': CSP } }); } catch { return new Response('not found', { status: 404 }); }
-  });
-  protocol.handle('jamcache', (req) => samples.handle(req));
+  serve(session.defaultSession);
   // The window may film itself and nothing else.
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => cb(req.frame === win?.webContents.mainFrame ? { video: req.frame } : {}));
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(['display-capture', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)));
@@ -168,4 +199,5 @@ app.whenReady().then(async () => {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
+app.on('before-quit', () => exporting?.destroy());
 app.on('window-all-closed', () => app.quit());

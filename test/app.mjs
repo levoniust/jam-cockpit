@@ -1,4 +1,4 @@
-// The real app, muted, from start to end: songs, a show with a narrator, both kinds of recording. `node test/app.mjs [--exe=path of a built app] [--only=sound|video|stop]` (parts can run side by side)
+// The real app, muted, from start to end: songs, a show with a narrator, both kinds of recording. `node test/app.mjs [--exe=path of a built app] [--only=sound|video|stop|radio]` (parts can run side by side)
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
@@ -36,13 +36,14 @@ if (!only || only === 'sound') await step('mistakes are found', async () => {
   const r = await page.evaluate(async () => { const e = cockpit.engine; return [await e.inspect('s("bd*4").bank("nope")'), await e.inspect('note("[c3 e3")'), await e.inspect('s("~")'), await e.inspect('notAFunction("c")')].map((x) => x.ok); });
   assert.deepEqual(r, [false, false, false, false]);
 });
+const tune = readFileSync(new URL('./fixture.jam', import.meta.url), 'utf8');
 const url = `http://127.0.0.1:${speech.address().port}`;
 const show = (what) => page.evaluate(async ([text, url, what]) => {
   const c = cockpit; c.load(text); c.S.voice = { ...c.S.voice, engine: 'server', url, voice: 'anna' }; c.S.record = { what, auto: true };
   document.querySelector('#log').replaceChildren();
   const report = await c.perform();
   return { report, log: document.querySelector('#log').innerText, songs: await jam.songs(), info: await jam.info() };
-}, [readFileSync(new URL('./fixture.jam', import.meta.url), 'utf8'), url, what]);
+}, [tune, url, what]);
 const recorded = (r, ext) => { const name = r.log.match(/Recorded: (.+?) \(/)?.[1]; assert.ok(name, `nothing recorded: ${r.log}`); assert.match(name, ext); return `${r.info.folder}/recordings/${name}`; };
 
 if (!only || only === 'sound') await step('a show with a narrator, recorded as WAV', async () => {
@@ -58,8 +59,44 @@ if (!only || only === 'sound') await step('a show with a narrator, recorded as W
 });
 if (!only || only === 'video') await step('a show recorded as video', async () => { const r = await show('video'), f = recorded(r, /\.(mp4|webm)$/); const size = statSync(f).size; assert.ok(size > 200000, `${size} bytes`); return `${f} ${(size / 1e6).toFixed(1)} MB`; });
 if (!only || only === 'stop') await step('stop in the middle, then play again', async () => {
-  const r = await page.evaluate(async () => { const c = cockpit; c.S.record.auto = false; const p = c.perform().catch((e) => e.message); await new Promise((r) => setTimeout(r, 6000)); const before = c.engine.playing; c.stopAll(); const how = await p; await new Promise((r) => setTimeout(r, 300)); const after = c.engine.playing; await c.engine.start(); const again = c.engine.playing; c.engine.stop(); return { before, how, after, again }; });
+  const r = await page.evaluate(async () => { const c = cockpit; c.S.record.auto = false; c.S.voice.engine = 'off'; const p = c.perform().catch((e) => e.message); await new Promise((r) => setTimeout(r, 6000)); const before = c.engine.playing; c.stopAll(); const how = await p; await new Promise((r) => setTimeout(r, 300)); const after = c.engine.playing; await c.engine.start(); const again = c.engine.playing; c.engine.stop(); return { before, how, after, again }; });
   assert.deepEqual(r, { before: true, how: 'stopped', after: false, again: true });
+});
+if (!only || only === 'stop') await step('quick export has all sounds', async () => {
+  const r = await page.evaluate(async (text) => { cockpit.load(text); document.querySelector('#log').replaceChildren(); await cockpit.exportWav(); return { log: document.querySelector('#log').innerText, info: await jam.info() }; }, tune);
+  const l = level(`${r.info.folder}/recordings/${r.log.match(/Saved (.+?),/)[1]}`);
+  assert.equal(l.length, 228); // 19 bars at 200 bpm
+  assert.ok(Math.max(...l) > 0.05); assert.ok(Math.max(...l.slice(196, 210)) > 0.01, 'the last chord sounds'); assert.ok(Math.max(...l.slice(-3)) < 0.01, 'it ends in silence');
+});
+if (!only || only === 'stop') await step('the built-in voice', async () => {
+  const r = await page.evaluate(async () => { try { await cockpit.narrator.prepare(['Good evening.'], { engine: 'system' }); return { ok: true, names: await jam.voices({ engine: 'system' }) }; } catch (e) { return { error: e.message }; } });
+  if (process.platform !== 'linux') assert.ok(r.ok && r.names.length, r.error); else assert.ok(r.ok || /espeak-ng/.test(r.error), r.error);
+  return r.ok ? r.names.slice(0, 3).join(', ') : r.error;
+});
+if (!only || only === 'radio') await step('radio: a model writes the next song while this one plays', async () => {
+  let n = 0; const asked = [];
+  const model = createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => {
+    if (q.url.endsWith('/models')) return r.end('{"data":[{"id":"fake"}]}');
+    asked.push(JSON.parse(b).messages.at(-1).content); n++;
+    const text = tune.replace('Test tune', `Song ${n}`).replace('s("hh*8")', n === 1 && asked.length === 1 ? 's("nosuchsound*8")' : 's("hh*8")');
+    for (let i = 0; i < text.length; i += 200) r.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text.slice(i, i + 200) } }] })}\n\n`);
+    r.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+  }); }).listen(0, '127.0.0.1');
+  await new Promise((r) => model.once('listening', r));
+  try {
+    const r = await page.evaluate(async ([text, url]) => {
+      const c = cockpit, { id } = await jam.saveConnection({ type: 'openai', name: 'fake', url });
+      c.S.model = { connection: id, model: 'fake' }; c.S.voice.engine = 'off'; c.S.record.auto = false; c.S.options.minutes = 1; c.load(text);
+      document.querySelector('#log').replaceChildren(); const titles = []; c.performer.addEventListener('section', (e) => { if (!e.detail.index) titles.push(c.song.title); });
+      c.radio().catch(() => {});
+      for (let i = 0; i < 400 && titles.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 1500));
+      const playing = c.engine.playing; c.stopAll(); await new Promise((r) => setTimeout(r, 500));
+      return { log: document.querySelector('#log').innerText, titles, playing, stopped: !c.engine.playing, off: document.querySelector('#radio').ariaPressed, songs: (await jam.songs()).filter((s) => !s.builtin).length };
+    }, [tune, `http://127.0.0.1:${model.address().port}/v1`]);
+    assert.equal(r.titles[0], 'Test tune'); assert.match(r.titles[1], /^Song \d$/, r.log); assert.ok(r.playing && r.stopped); assert.equal(r.off, 'false'); assert.ok(r.songs >= 1);
+    assert.match(asked[0], /Already played: Test tune/); assert.match(asked[1], /unknown sound: tr909_nosuchsound/);
+  } finally { model.close(); model.closeAllConnections(); }
 });
 await step('no errors in the window', async () => { assert.deepEqual(errors.filter((e) => !/not found! Is it loaded/.test(e)), []); });
 await app.close();
