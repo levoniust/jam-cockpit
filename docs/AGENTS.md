@@ -2,14 +2,14 @@
 
 The user turns this on in **Settings > Agents**. The app then listens on `http://127.0.0.1:4330` (this computer only) and writes the address and a fresh key to `control.json`:
 
-- Windows: `%APPDATA%\jam-cockpit\control.json`
-- Linux: `~/.config/jam-cockpit/control.json`
-- macOS: `~/Library/Application Support/jam-cockpit/control.json`
+- Windows: `%APPDATA%\Jam Cockpit\control.json`
+- Linux: `~/.config/Jam Cockpit/control.json`
+- macOS: `~/Library/Application Support/Jam Cockpit/control.json`
 
 If the file is not there, ask the user to open the app and turn it on.
 
 ```bash
-F=~/.config/jam-cockpit/control.json
+F="$HOME/.config/Jam Cockpit/control.json"
 KEY=$(node -p "JSON.parse(require('fs').readFileSync('$F')).key")
 curl -s http://127.0.0.1:4330/                                     # the list of requests, no key needed
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4330/state
