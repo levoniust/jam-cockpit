@@ -126,13 +126,16 @@ export function tidySong(s) {
   return [...new Set(done)];
 }
 
-// A bare opening gets boring fast: drums alone about 8 seconds, any other thin part about 17. Returns true if something got shorter.
+// A bare opening gets boring fast: drums alone about 8 seconds, any other thin part about 17. Only the first part may be drums alone:
+// the ones after it get the first bass, chords or tune early. Returns true if something changed.
 const pitched = (code) => /\b(note|n|chord|freq)\(/.test(stripStrings(code));
 export function trimOpening(s) {
   let cut = false;
+  const hasNotes = (x) => x.layers.some((n) => pitched(s.layers[n])), first = s.sections.findIndex(hasNotes);
+  if (first > 1) { const n = s.sections[first].layers.find((l) => pitched(s.layers[l])); for (const x of s.sections.slice(1, first)) x.layers.push(n); cut = true; }
   for (const x of s.sections) {
     if (x.layers.length > 3) break;
-    const seconds = x.layers.some((n) => pitched(s.layers[n])) ? 17 : 8, most = Math.max(s.phrase, Math.floor((seconds * s.bpm) / 240 / s.phrase) * s.phrase);
+    const seconds = hasNotes(x) ? 17 : 8, most = Math.max(s.phrase, Math.floor((seconds * s.bpm) / 240 / s.phrase) * s.phrase);
     if (x.bars > most) { x.bars = most; cut = true; }
   }
   return cut;

@@ -36,6 +36,6 @@ test('every speech server gets the mood in its own way', async () => {
 test('a bare opening is shortened, a good one is left alone', () => {
   const song = (bpm, phrase, ...sections) => ({ bpm, phrase, layers: { kick: 's("bd*4")', hats: 's("hh*8")', bass: 'note("c2")', keys: 'note("c4")', pad: 'note("c3")' }, sections: sections.map(([bars, ...layers]) => ({ bars, layers })) });
   const a = song(150, 4, [16, 'kick'], [16, 'kick', 'hats'], [16, 'kick', 'hats', 'bass'], [16, 'kick', 'hats', 'bass', 'keys'], [16, 'pad']);
-  assert.ok(trimOpening(a)); assert.deepEqual(a.sections.map((x) => x.bars), [4, 4, 8, 16, 16]);
+  assert.ok(trimOpening(a)); assert.deepEqual(a.sections.map((x) => x.bars), [4, 8, 8, 16, 16]); assert.deepEqual(a.sections[1].layers, ['kick', 'hats', 'bass']);
   const b = song(126, 8, [8, 'keys'], [8, 'kick', 'keys'], [16, 'kick', 'hats', 'bass', 'keys']); assert.ok(!trimOpening(b));
 });

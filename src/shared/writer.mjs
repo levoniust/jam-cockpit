@@ -124,7 +124,7 @@ export async function writeSong({ ask, inspect, sounds, example, prompt, options
     ? `This is the song now:\n\n${formatSong(current)}\n\nChange it like this: ${prompt.trim()}\n\nKeep everything else as it is. Answer with the complete changed song in the same format.${options.narrator === 'off' ? ' There is no narrator.' : ''}`
     : `Write this song:\n${songRequest(prompt, options)}` }];
   let song = null, effort = options.effort, best = null;
-  const opening = (s) => { if (!current && trimOpening(s)) log('The opening was too bare for too long, so it is shorter now.'); };
+  const opening = (s) => { if (!current && trimOpening(s)) log('The opening was too bare for too long, so the music starts sooner now.'); };
   for (let round = 0; round <= repairs; round++) {
     let r = await ask({ system, messages, effort }, onText);
     if (r.stop === 'length' && effort !== 'low') { // it thought until its limit
