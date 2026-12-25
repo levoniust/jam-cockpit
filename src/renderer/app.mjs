@@ -99,7 +99,7 @@ function buttons() {
   $('perform').disabled = !song || preparing || performer.active; $('radio').disabled = !song || (preparing && !onAir); $('perform').textContent = preparing ? 'Getting ready...' : performer.active ? 'Performing' : 'Perform';
   $('play').disabled = preparing || performer.active;
   $('write').disabled = !!writing; $('change').disabled = !!writing || !song; $('cancel').hidden = !writing;
-  $('record').classList.toggle('on', recorder.active); $('record').textContent = recorder.active ? 'Stop recording' : 'Record'; $('recordWhat').disabled = recorder.active;
+  $('record').classList.toggle('on', recorder.active); $('record').textContent = recorder.active ? 'Stop rec' : 'Record'; $('recordWhat').disabled = recorder.active;
 }
 performer.addEventListener('say', ({ detail }) => { $('caption').textContent = detail; log(detail, 'say'); });
 performer.addEventListener('section', ({ detail }) => { now = detail.index; startedAt = detail.bar; sectionBars = detail.bars; marks(); });
