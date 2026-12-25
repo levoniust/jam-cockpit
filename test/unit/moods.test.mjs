@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { forget, keepIn, speak } from '../../src/main/voice.mjs';
 import { EMOTIONS, MOODS, moodOf, readLine, STYLE_MOOD, words } from '../../src/shared/moods.mjs';
-import { formatSong, parseSong, tidySong, trimOpening } from '../../src/shared/song.mjs';
-import { OPTIONS, songRequest } from '../../src/shared/writer.mjs';
+import { formatSong, parseSong, songBars, songProblems, splitLong, tidySong, trimOpening } from '../../src/shared/song.mjs';
+import { OPTIONS, songRequest, systemPrompt } from '../../src/shared/writer.mjs';
 
 test('a mood is read from the line and never shown', () => {
   assert.deepEqual(readLine('[excited] Here we go!'), { mood: 'excited', words: 'Here we go!' });
@@ -50,4 +50,13 @@ test('spoken lines are kept, made once, and errors are not kept', async () => {
   await keepIn(dir); await assert.rejects(speak(c)); ok = true;
   await Promise.all([speak(c), speak(c)]); assert.equal(n, 2); assert.equal(readdirSync(dir).length, 1);
   await forget(); assert.equal(readdirSync(dir).length, 0); await speak(c); assert.equal(n, 3); s.close();
+});
+test('no part is longer than 8 bars, and every half sounds different', () => {
+  for (const f of ['neon-rain', 'night-bus', 'second-sunrise']) {
+    const text = readFileSync(new URL(`../../songs/${f}.jam`, import.meta.url), 'utf8'), { song } = parseSong(text), bars = songBars(song), lines = song.sections.filter((x) => x.say).length;
+    assert.ok(splitLong(song)); assert.ok(!splitLong(song)); assert.equal(songBars(song), bars); assert.equal(song.sections.filter((x) => x.say).length, lines); assert.deepEqual(songProblems(song), []);
+    song.sections.slice(1).forEach((x, i) => assert.notDeepEqual([...x.layers].sort(), [...song.sections[i].layers].sort(), `${f} part ${i + 2}`));
+    assert.ok(!/^16 \|/m.test(systemPrompt(text)));
+  }
+  const s = { phrase: 4, layers: {}, sections: [{ bars: 16, layers: ['kick', 'bass'], say: 'Hi.' }] }; splitLong(s); assert.deepEqual(s.sections, [{ bars: 8, layers: ['kick', 'bass'], say: 'Hi.' }]);
 });

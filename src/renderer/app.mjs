@@ -2,7 +2,7 @@ import neonRain from '../../songs/neon-rain.jam';
 import nightBus from '../../songs/night-bus.jam';
 import secondSunrise from '../../songs/second-sunrise.jam';
 import { EMOTIONS, words } from '../shared/moods.mjs';
-import { allLines, arrangement, evenOut, layerCode, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
+import { allLines, arrangement, evenOut, hasLongParts, layerCode, formatSong, parseSong, sectionCode, songBars, songSeconds, splitLong, tidySong, wholeSongCode } from '../shared/song.mjs';
 import { checkSong, OPTIONS, systemPrompt, writeSong } from '../shared/writer.mjs';
 import { Engine } from './engine.mjs';
 import { Narrator } from './narrator.mjs';
@@ -461,7 +461,12 @@ async function libraryDialog(message, kind = 'good') {
         const copy = file ? { ...song, title: `${song.title} (copy)` } : song, f = await jam.saveSong(copy.title, formatSong(copy));
         if (!file) { file = S.lastSong = f; save(); }
         await libraryDialog(`"${copy.title}" is saved.`);
-      }, file ? '' : 'primary'), button('Edit as text', async () => songText()), button('Quick WAV', async () => { dialog.close(); await exportWav().catch(fail); }), button('Export as Strudel code', async (b) => note(b, `Saved: ${await jam.exportCode(song.title, wholeSongCode(song))}`, 'good')))] : []),
+      }, file ? '' : 'primary'), button('Edit as text', async () => songText()), hasLongParts(song) && !locked ? button('Shorten long parts', async () => {
+        const copy = { ...structuredClone(song), title: `${song.title} (short parts)` };
+        splitLong(copy);
+        setSong(copy, { from: await jam.saveSong(copy.title, formatSong(copy)) });
+        await libraryDialog(`"${copy.title}" is saved and open. No part is longer than 8 bars.`);
+      }) : '', button('Quick WAV', async () => { dialog.close(); await exportWav().catch(fail); }), button('Export as Strudel code', async (b) => note(b, `Saved: ${await jam.exportCode(song.title, wholeSongCode(song))}`, 'good')))] : []),
     el('h3', { textContent: `Your songs (${own.length})` }), el('p', { textContent: 'Every song a model writes is saved here by itself.' }),
     el('div', { className: 'row' }, add, button('Add from text', async () => songText('')), button('Open folder', () => jam.openFolder('songs'))),
     ...own.map(row),

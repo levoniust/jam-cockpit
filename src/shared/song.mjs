@@ -141,6 +141,25 @@ export function trimOpening(s) {
   return cut;
 }
 
+// 16 bars of the same is too long. Longer parts become parts of 8 bars, each with something new: one layer waits for the next part.
+export const LONGEST = 8;
+export const hasLongParts = (s) => s.sections.some((x) => x.bars > LONGEST);
+export function splitLong(s) {
+  if (!hasLongParts(s)) return false;
+  if (s.phrase > LONGEST) s.phrase = LONGEST;
+  let before = [];
+  s.sections = s.sections.flatMap((x) => {
+    const was = before, parts = Math.ceil(x.bars / LONGEST);
+    before = x.layers;
+    if (parts === 1) return [x];
+    // What waits: first what is new in this part, then anything but the kick, the bass and the main tune. A thin part has nothing to spare and is cut short.
+    const fresh = x.layers.filter((n) => !was.includes(n)), extra = x.layers.filter((n) => was.includes(n) && !/kick|bass|lead|hook|tune|melody/i.test(n)).reverse();
+    const wait = [...(fresh.length > 1 ? fresh.slice(1).reverse() : []), ...extra].slice(0, Math.min(parts - 1, x.layers.length - 2));
+    return Array.from({ length: wait.length + 1 }, (_, i) => ({ bars: LONGEST, layers: x.layers.filter((n) => !wait.slice(i).includes(n)), say: i ? '' : x.say }));
+  });
+  return true;
+}
+
 const head = (s) => `// ${s.title} - ${s.bpm} bpm${s.key ? `, ${s.key}` : ''}\nsetcpm(${s.bpm}/4)\n`;
 export const layerCode = (s, n) => s.layers[n] + ((s.mix?.[n] ?? 1) === 1 ? '' : `.postgain(${s.mix[n]})`);
 const ordered = (s, names) => Object.keys(s.layers).filter((n) => names.includes(n));

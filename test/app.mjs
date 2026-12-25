@@ -145,11 +145,12 @@ if (!only || only === 'agent') await step('songs: save, rename, copy, add, remov
   await click('Save a copy'); await says('My tune (copy)');
   await click('Add from text'); await page.locator('dialog textarea').fill(tune.replace('Test tune', 'Pasted')); await click('Check and save'); await page.waitForFunction(() => cockpit.song.title === 'Pasted' && !document.querySelector('dialog').open);
   await page.click('#library'); assert.match(await has('Pasted').innerText(), /open now/);
+  assert.equal(await page.getByRole('button', { name: 'Shorten long parts' }).count(), 0); await click('Open', has('Second Sunrise')); await page.click('#library'); await click('Shorten long parts'); await says('No part is longer'); assert.equal(await page.evaluate(() => Math.max(...cockpit.song.sections.map((x) => x.bars))), 8);
   await click('Remove', has('Neon Rain')); await says('is removed'); assert.equal(await has('Neon Rain').count(), 0);
   assert.ok(!(await page.evaluate(() => cockpit.control('songs'))).value.includes('Neon Rain'));
   await click('Bring back 1 removed example'); await has('Neon Rain').waitFor();
   const own = await page.evaluate(async () => (await jam.songs()).filter((x) => !x.builtin).map((x) => x.title).sort());
-  assert.deepEqual(own, ['My tune', 'My tune (copy)', 'Pasted']);
+  assert.deepEqual(own, ['My tune', 'My tune (copy)', 'Pasted', 'Second Sunrise (short parts)']);
   await page.screenshot({ path: process.env.JAM_SHOT || `${(await page.evaluate(() => jam.info())).folder}/songs.png` });
   await click('Close');
 });

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+Parts are 4 or 8 bars. Models are told so, and a longer part they write is split, with a layer coming in halfway. "Shorten long parts" in the Songs window does the same for a copy of a song you have.
+
 ## 0.2.1
 Claude Code and Codex: the app searches the usual install folders, checks that the program is there and signed in before it says "Connected", and explains what to do if not.
 The instruments of a song you open are loaded in the background too.

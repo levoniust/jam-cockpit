@@ -1,6 +1,6 @@
 // Turns a wish into a song: asks the model, checks every layer in silence, and sends mistakes back until it is right.
 import { MOODS } from './moods.mjs';
-import { formatSong, parseSong, songBars, songProblems, songSeconds, tidySong, trimOpening } from './song.mjs';
+import { formatSong, parseSong, songBars, songProblems, songSeconds, splitLong, tidySong, trimOpening } from './song.mjs';
 
 export const OPTIONS = {
   genre: ['', 'Lo-fi', 'House', 'Deep house', 'Synthwave', 'Ambient', 'Funk', 'Disco', 'Trance', 'Techno', 'Trip-hop', 'Chiptune', 'Jazz', 'Reggae / dub', 'Drum and bass', 'Cinematic', 'Folk', 'Latin'],
@@ -19,13 +19,16 @@ export function songRequest(prompt, o) {
   if (o.key) want.push(`Key: ${o.key}`);
   want.push(o.bpm ? `Tempo: ${o.bpm} bpm` : 'Tempo: you choose what fits');
   const bars = (bpm) => Math.round((o.minutes * bpm) / 4 / 8) * 8;
-  want.push(`Length: about ${o.minutes} minutes. That is about ${o.bpm ? `${bars(o.bpm)} bars in total` : `${bars(90)} bars in total at 90 bpm, ${bars(120)} bars at 120 bpm`}. Add up your sections and check`);
+  want.push(`Length: about ${o.minutes} minutes. That is about ${o.bpm ? `${bars(o.bpm)} bars in total` : `${bars(90)} bars in total at 90 bpm, ${bars(120)} bars at 120 bpm`}. Add up your sections and check${o.bpm ? `: with sections of 4 and 8 bars that is ${Math.max(4, Math.round(bars(o.bpm) / 7))} or more sections` : ''}`);
   if (o.waves) want.push(`Shape: build up, then drop back to something quiet, and come back stronger. Do this ${o.waves} time${o.waves > 1 ? 's' : ''}`);
   want.push(o.narrator === 'off' ? 'Narrator: none. Leave the third column of every section and "say" empty'
     : `Narrator: ${o.narrator === 'few' ? 'three to five short lines in the whole song, including the first section and the ending. Leave the others empty' : 'one short line for every section and for the ending'}${o.tone ? `. Style: ${o.tone}` : ''}`);
   if (o.narrator !== 'off') want.push(o.emotion === 'none' ? 'Voice: no moods in brackets' : o.emotion in MOODS ? `Voice: ${MOODS[o.emotion].how}, in every line. Choose words that fit. No moods in brackets` : 'Voice: start every narration line with a mood in brackets that fits the style and that moment of the song. Vary them');
   return `${prompt.trim() || 'Surprise me with something worth listening to.'}\n\n${want.map((w) => `- ${w}.`).join('\n')}`;
 }
+
+// The examples were made before parts had to be short.
+const shortParts = (text) => { const { song } = parseSong(text); return splitLong(song) ? formatSong(song) : text; };
 
 export const systemPrompt = (example) => `You compose songs as Strudel live-coding patterns. An app performs your song: it types each layer on screen, plays it, and a voice reads the narration. Answer with ONE song in the format below and nothing else.
 
@@ -47,7 +50,7 @@ say: Last words.
 
 RULES
 - 8 to 20 layers. Every layer in a section is defined under [layers]. A section lists ALL layers that play in it.
-- BARS is a multiple of phrase. Sections are 4, 8 or 16 bars. Use phrase: 8 when a layer has a pattern of 8 bars.
+- BARS is a multiple of phrase. Sections are 4 or 8 bars, never longer. Use phrase: 8 when a layer has a pattern of 8 bars.
 - One cycle is one bar of four beats. Do not write setcpm, comments, variables, semicolons or $: lines.
 - Every narration line ends with . ! or ? and has no | in it.
 - A narration line can start with ONE mood for the voice, in brackets: [excited] Here come the drums! Only these: ${Object.keys(MOODS).join(', ')}.
@@ -62,7 +65,7 @@ STRUDEL
 
 MAKE IT WORTH HEARING
 - Open with a tune, chords or a bass line. Never drums alone for more than 4 bars. Within 30 seconds the listener has heard a beat, a bass and a tune.
-- Openings use sections of 4 or 8 bars. Save 16 bars for the fullest parts, and do not give every section the same length.
+- Something changes at every section: a layer comes in, leaves or is replaced. A long high point is several sections of 8 bars, each with its own surprise. A long song has more sections, not longer ones.
 - Start with one or two sounds. Add one idea at a time. Take the drums away before the biggest moment. Strip back, then end.
 - Kick and bass low, chords in the middle, one tune on top. Never two busy layers in one range.
 - Loudness: kick .8, snare or clap .4, bass .32, tune .2, hats .05 to .2, chords and pads .1 to .16. Uneven hats sound human: .gain("[.1 .04 .2 .06]*4").
@@ -71,7 +74,7 @@ MAKE IT WORTH HEARING
 - All notes fit the key. Write original music; for a named artist take the mood, tempo and instruments, never the melody.
 
 EXAMPLE (for the format. Do not reuse its notes, words or order of layers)
-${example.trim()}
+${shortParts(example).trim()}
 `;
 
 const only = (list) => list.slice(0, 12).map((p) => `- ${p}`).join('\n');
@@ -124,7 +127,7 @@ export async function writeSong({ ask, inspect, sounds, example, prompt, options
     ? `This is the song now:\n\n${formatSong(current)}\n\nChange it like this: ${prompt.trim()}\n\nKeep everything else as it is. Answer with the complete changed song in the same format.${options.narrator === 'off' ? ' There is no narrator.' : ''}`
     : `Write this song:\n${songRequest(prompt, options)}` }];
   let song = null, effort = options.effort, best = null;
-  const opening = (s) => { if (!current && trimOpening(s)) log('The opening was too bare for too long, so the music starts sooner now.'); };
+  const opening = (s) => { if (!current && trimOpening(s)) log('The opening was too bare for too long, so the music starts sooner now.'); if (splitLong(s)) log('Parts longer than 8 bars are split, with a change in the middle.'); };
   for (let round = 0; round <= repairs; round++) {
     let r = await ask({ system, messages, effort }, onText);
     if (r.stop === 'length' && effort !== 'low') { // it thought until its limit
