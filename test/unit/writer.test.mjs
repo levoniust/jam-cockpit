@@ -18,6 +18,7 @@ test('a mistake goes back, and only the corrected line comes in', async () => {
 test('a layer that stays broken is left out', async () => { const m = model(example.replace('gm_epiano1', 'nope')), r = await write(m); assert.deepEqual(r.dropped, ['keys']); assert.ok(!r.song.sections.some((s) => s.layers.includes('keys'))); });
 test('nonsense gives a clear error', async () => { await assert.rejects(write(model('I am sorry, I cannot sing.')), /still has mistakes/); await assert.rejects(write(model('  ')), /empty answer/); });
 test('a model that thinks too long is asked again with less thinking', async () => { const m = model({ text: '', stop: 'length' }, example); await write(m); assert.equal(m.seen[1].effort, 'low'); });
+test('one empty answer is not the end', async () => { const m = model('', example), r = await write(m); assert.equal(m.seen.length, 2); assert.equal(r.song.title, 'Test tune'); });
 test('no narrator means no lines', async () => { const r = await write(model(example), { options: { ...options, narrator: 'off' } }); assert.ok(r.song.sections.every((s) => !s.say)); assert.equal(r.song.ending.say, ''); });
 test('a change starts from the song and keeps the mixer', async () => {
   const current = parseSong(example).song; current.mix = { kick: 0.5, gone: 2 };

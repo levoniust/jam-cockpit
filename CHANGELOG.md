@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+New: the narrator has emotions. Models give every line a mood that fits, each narrator style has its own, and the option "Narrator emotion" sets one for the whole show, also for songs you already have. "Hear the narrator" lets you try it.
+New Songs window: save a copy, rename, add from a file or from text, remove, and remove or bring back the examples. The app opens with your last song.
+Songs no longer start with a long stretch of only drums: models are told so, and an opening that is too bare is shortened.
+A model that sends an empty answer is asked once more.
+
 ## 0.1.1
 Fixed: video and small sound recordings stayed empty on computers whose sound output runs at 96 kHz. The app now always works at 48 kHz.
 If an encoder refuses anyway, another one takes over; if none works, the app says so at once and leaves no empty file.

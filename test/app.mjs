@@ -47,7 +47,7 @@ const show = (what) => page.evaluate(async ([text, url, what]) => {
 const recorded = (r, ext) => { const name = r.log.match(/Recorded: (.+?) \(/)?.[1]; assert.ok(name, `nothing recorded: ${r.log}`); assert.match(name, ext); return `${r.info.folder}/recordings/${name}`; };
 
 if (!only || only === 'sound') await step('a show with a narrator, recorded as WAV', async () => {
-  const r = await show('audio');
+  const r = await page.evaluate(() => { cockpit.S.options.tone = 'Excited DJ'; }) ?? await show('audio');
   assert.deepEqual(r.report.entries.map((e) => e.bar), [0, 4, 8, 12]);
   assert.deepEqual(r.report.slipped, []);
   assert.equal(r.report.ending.bar, 16);
@@ -121,6 +121,23 @@ if (!only || only === 'radio') await step('radio: a model writes the next song w
     assert.equal(r.titles[0], 'Test tune'); assert.match(r.titles[1], /^Song \d$/, r.log); assert.ok(r.playing && r.stopped); assert.equal(r.off, 'false'); assert.ok(r.songs >= 1);
     assert.match(asked[0], /Already played: Test tune/); assert.match(asked[1], /unknown sound: tr909_nosuchsound/);
   } finally { model.close(); model.closeAllConnections(); }
+});
+if (!only || only === 'agent') await step('songs: save, rename, copy, add, remove, bring back', async () => {
+  const has = (t) => page.locator('dialog .item', { has: page.locator('span', { hasText: t }) }), click = (name, at = page.locator('dialog')) => at.getByRole('button', { name, exact: true }).click(), says = (t) => page.locator('dialog .good', { hasText: t }).waitFor({ timeout: 5000 });
+  await page.evaluate((text) => cockpit.load(text), tune); await page.click('#library');
+  await click('Save to your songs'); await says('"Test tune" is saved'); await has('Test tune').waitFor();
+  await click('Rename', has('Test tune')); await page.getByLabel('New name').fill('My tune'); await page.keyboard.press('Enter'); await has('My tune').waitFor();
+  assert.equal(await page.evaluate(() => cockpit.song.title), 'My tune'); assert.equal(await has('Test tune').count(), 0);
+  await click('Save a copy'); await says('My tune (copy)');
+  await click('Add from text'); await page.locator('dialog textarea').fill(tune.replace('Test tune', 'Pasted')); await click('Check and save'); await page.waitForFunction(() => cockpit.song.title === 'Pasted' && !document.querySelector('dialog').open);
+  await page.click('#library'); assert.match(await has('Pasted').innerText(), /open now/);
+  await click('Remove', has('Neon Rain')); await says('is removed'); assert.equal(await has('Neon Rain').count(), 0);
+  assert.ok(!(await page.evaluate(() => cockpit.control('songs'))).value.includes('Neon Rain'));
+  await click('Bring back 1 removed example'); await has('Neon Rain').waitFor();
+  const own = await page.evaluate(async () => (await jam.songs()).filter((x) => !x.builtin).map((x) => x.title).sort());
+  assert.deepEqual(own, ['My tune', 'My tune (copy)', 'Pasted']);
+  await page.screenshot({ path: process.env.JAM_SHOT || `${(await page.evaluate(() => jam.info())).folder}/songs.png` });
+  await click('Close');
 });
 if (!only || only === 'agent') await step('jump back from the last part', async () => {
   const r = await page.evaluate(async (text) => {

@@ -29,6 +29,12 @@ export function makeLibrary(folder, builtin) {
       await rename(`${path}.part`, path);
       return basename(path);
     },
+    // A renamed song gets a new file too, so the folder stays readable.
+    async rename(file, title, text) {
+      const old = inDir(file), name = await this.save(title, text);
+      await unlink(old);
+      return name;
+    },
     path: (file) => inDir(file),
     async freeRecording(title, ext) { const d = join(folder(), 'recordings'); await mkdir(d, { recursive: true }); return free(d, safeName(title), ext); },
     async exportCode(title, code) { await mkdir(dir(), { recursive: true }); const p = free(dir(), safeName(title), 'strudel.js'); await writeFile(p, code); return p; },

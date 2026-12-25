@@ -1,6 +1,7 @@
 import neonRain from '../../songs/neon-rain.jam';
 import nightBus from '../../songs/night-bus.jam';
 import secondSunrise from '../../songs/second-sunrise.jam';
+import { EMOTIONS, words } from '../shared/moods.mjs';
 import { allLines, arrangement, evenOut, layerCode, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
 import { checkSong, OPTIONS, systemPrompt, writeSong } from '../shared/writer.mjs';
 import { Engine } from './engine.mjs';
@@ -15,9 +16,9 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 
 const info = await jam.info();
 const DEFAULTS = {
-  options: { genre: '', mood: '', energy: '', key: '', minutes: 3, bpm: '', waves: 1, narrator: 'each', tone: '', creativity: 0.8, effort: '' },
+  options: { genre: '', mood: '', energy: '', key: '', minutes: 3, bpm: '', waves: 1, narrator: 'each', tone: '', emotion: '', creativity: 0.8, effort: '' },
   voice: { engine: 'system', url: '', model: '', voice: '', volume: 55, ducking: true }, model: null, record: { what: 'video', auto: false }, volume: 80, muted: false,
-  theme: 'strudelTheme', fontSize: 16, typing: true, palette: 'Ember', split: 56,
+  theme: 'strudelTheme', fontSize: 16, typing: true, palette: 'Ember', split: 56, hiddenSongs: [], lastSong: null,
 };
 const saved = await jam.settings();
 const S = { ...DEFAULTS, ...saved, options: { ...DEFAULTS.options, ...saved.options }, voice: { ...DEFAULTS.voice, ...saved.voice }, record: { ...DEFAULTS.record, ...saved.record } };
@@ -55,10 +56,10 @@ $('split').onpointerdown = (e) => { e.target.setPointerCapture(e.pointerId); e.t
 // ---------- the current song
 let song = null, file = null;
 function setSong(s, { from = null, show = true } = {}) {
-  song = s; file = from;
+  song = s; file = from; S.lastSong = from; save();
   $('songTitle').textContent = s.title;
   $('songInfo').textContent = [`${s.bpm} bpm`, s.key, `${songBars(s)} bars`, clock(songSeconds(s))].filter(Boolean).join(' · ');
-  $('sections').replaceChildren(...s.sections.map((x, i) => el('button', { textContent: x.bars, title: `Part ${i + 1}: ${x.layers.join(', ')}${x.say ? `\n"${x.say}"` : ''}\nClick to ${'start here, or to jump here during a show'}`, style: `flex:${x.bars}`, onclick: act(() => (performer.active ? (performer.jump(i), marks()) : perform(i))) })));
+  $('sections').replaceChildren(...s.sections.map((x, i) => el('button', { textContent: x.bars, title: `Part ${i + 1}: ${x.layers.join(', ')}${x.say ? `\n"${words(x.say)}"` : ''}\nClick to ${'start here, or to jump here during a show'}`, style: `flex:${x.bars}`, onclick: act(() => (performer.active ? (performer.jump(i), marks()) : perform(i))) })));
   $('strips').replaceChildren(...Object.keys(s.layers).map(strip));
   if (show && !performer.active) showSection(s.sections.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)).layers);
   buttons();
@@ -101,7 +102,7 @@ function buttons() {
   $('write').disabled = !!writing; $('change').disabled = !!writing || !song; $('cancel').hidden = !writing;
   $('record').classList.toggle('on', recorder.active); $('record').textContent = recorder.active ? 'Stop rec' : 'Record'; $('recordWhat').disabled = recorder.active;
 }
-performer.addEventListener('say', ({ detail }) => { $('caption').textContent = detail; log(detail, 'say'); });
+performer.addEventListener('say', ({ detail }) => { $('caption').textContent = words(detail); log(words(detail), 'say'); });
 performer.addEventListener('section', ({ detail }) => { now = detail.index; startedAt = detail.bar; sectionBars = detail.bars; marks(); });
 performer.addEventListener('ending', () => { now = song.sections.length; marks(); });
 
@@ -130,7 +131,7 @@ async function perform(from = 0, recordAs) { // recordAs: undefined = as set in 
     const speaks = S.voice.engine !== 'off' && lines.length;
     if (speaks) {
       const p = log('The narrator is getting ready...');
-      try { await narrator.prepare(lines, S.voice, (i, n) => { p.textContent = `The narrator is getting ready... ${i} of ${n}`; }); } catch (e) { throw new Error(`No show yet, because the narrator failed: ${e.message}. Change it in Settings, or switch it off there.`); }
+      try { await narrator.prepare(lines, S.voice, (i, n) => { p.textContent = `The narrator is getting ready... ${i} of ${n}`; }, S.options); } catch (e) { throw new Error(`No show yet, because the narrator failed: ${e.message}. Change it in Settings, or switch it off there.`); }
     }
     preparing = false;
     if (record) { await startRecording(what); recording = true; }
@@ -158,7 +159,7 @@ $('autoRecord').checked = S.record.auto; $('autoRecord').onchange = (e) => { S.r
 // ---------- options
 const LISTS = {
   ...Object.fromEntries(['genre', 'mood', 'energy', 'key', 'tone'].map((k) => [k, OPTIONS[k].map((v) => [v, v || 'Surprise me'])])),
-  minutes: [1, 2, 3, 4, 5, 7, 10].map((n) => [n, `${n} minute${n > 1 ? 's' : ''}`]), waves: [[0, 'None'], [1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four']], narrator: Object.entries(OPTIONS.narrator),
+  minutes: [1, 2, 3, 4, 5, 7, 10].map((n) => [n, `${n} minute${n > 1 ? 's' : ''}`]), waves: [[0, 'None'], [1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four']], narrator: Object.entries(OPTIONS.narrator), emotion: EMOTIONS,
   creativity: [[0.4, 'Careful'], [0.8, 'Normal'], [1.1, 'Wild']], effort: [['', 'Model decides'], ['low', 'Short'], ['medium', 'Medium'], ['high', 'Long']],
 };
 const summary = () => { const o = S.options; $('optionSummary').textContent = [o.genre, o.mood, o.energy, o.key, `${o.minutes} min`, o.bpm && `${o.bpm} bpm`].filter(Boolean).join(', '); };
@@ -238,7 +239,7 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
 }
 const ready = ({ song: s, file: f }) => {
   const play = el('button', { textContent: 'Perform', onclick: act(async () => { if (performer.active) stopAll(); while (performer.active) await new Promise((r) => setTimeout(r, 50)); setSong(s, { from: f }); await perform(); }) });
-  log(`"${s.title}" is ready: ${s.bpm} bpm, ${clock(songSeconds(s))}.`, 'good', play);
+  log(`"${s.title}" is ready: ${s.bpm} bpm, ${clock(songSeconds(s))}. It is saved under Songs.`, 'good', play);
   if (!performer.active) setSong(s, { from: f });
 };
 $('write').onclick = act(async () => ready(await compose()));
@@ -250,7 +251,7 @@ $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKe
 let onAir = null;
 function radioOff() { if (!onAir) return; if (onAir.writing) writing?.cancel(); onAir = null; $('radio').ariaPressed = false; }
 async function fromLibrary(played) {
-  const all = (await jam.songs()).filter((x) => x.title !== song?.title), fresh = all.filter((x) => !played.includes(x.title)), pool = fresh.length ? fresh : all;
+  const all = (await songList()).filter((x) => x.title !== song?.title), fresh = all.filter((x) => !played.includes(x.title)), pool = fresh.length ? fresh : all;
   if (!pool.length) return { song, file };
   const x = pool[Math.floor(Math.random() * pool.length)], s = parseSong(await jam.loadSong(x.file, x.builtin)).song;
   return { song: s, file: x.builtin ? null : x.file };
@@ -332,6 +333,16 @@ $('connections').onclick = act(connectionsDialog);
 let controlled = null;
 async function startControl() { controlled = null; try { controlled = await jam.control(!!S.control); } catch (e) { S.control = false; save(); throw new Error(`Agents cannot connect: ${e.message}.`); } }
 if (S.control) startControl().catch(fail);
+const HEAR = { 'Late-night radio host': 'Good evening, night owls. Stay close, this next one is for you.', 'Calm storyteller': 'Once, on a quiet road, a small melody began to walk.', 'Excited DJ': 'Hands up, everybody! Here comes the bass!', 'Dry and funny': 'And now, a cowbell. Nobody asked for it, and yet here we are.', Poet: 'The night leaves its light on, and the river hums along.', 'Teacher: explains what is added': 'Listen closely. Now the bass joins, one note under every chord.' };
+async function hear() {
+  if (performer.active || preparing) throw new Error('Stop the show first.');
+  if (S.voice.engine === 'off') throw new Error('The narrator is off. Switch it on in Settings, under Voice from.');
+  const line = HEAR[S.options.tone] ?? 'Good evening. This is how I sound when the music starts.';
+  await engine.ctx.resume();
+  await narrator.prepare([line], S.voice, undefined, S.options);
+  narrator.volume = S.voice.volume; narrator.say(line);
+}
+$('hear').onclick = act(async () => { $('hear').disabled = true; try { await hear(); } finally { $('hear').disabled = false; } });
 async function settingsDialog() {
   const v = S.voice, names = el('datalist', { id: 'voiceNames' }), server = v.engine === 'server', set = (k) => (x) => { v[k] = x; save(); };
   const cache = await jam.cacheSize();
@@ -346,7 +357,7 @@ async function settingsDialog() {
       ...(v.engine === 'off' ? [] : [field('Voice', voiceInput), names])),
     ...(v.engine === 'off' ? [] : [el('div', { className: 'row' },
       button('List voices', async (b) => { const l = await fetchNames(); note(b, l.join(', ') || 'none', 'dim'); }),
-      button('Test the voice', async () => { const line = 'Good evening. This is how I sound.'; await engine.ctx.resume(); await narrator.prepare([line], v); narrator.volume = v.volume; narrator.say(line); }),
+      button('Test the voice', hear),
       check('Music steps back while it speaks', v.ducking, set('ducking')))]),
     el('h3', { textContent: 'Look' }), el('div', { className: 'two' },
       field('Editor colors', select(engine.themes, S.theme, (x) => { S.theme = x; applyLook(); save(); })), field('Editor text size', el('input', { type: 'number', min: 10, max: 32, value: S.fontSize, onchange: (e) => { S.fontSize = Math.max(10, Math.min(32, Number(e.target.value))); applyLook(); save(); } })),
@@ -371,22 +382,80 @@ async function exportWav() {
     return path;
   } catch (e) { if (/stopped/.test(e.message)) log('Export cancelled.'); else throw e; } finally { cancel.remove(); }
 }
-async function libraryDialog() {
-  const songs = await jam.songs(), locked = performer.active || preparing;
-  openDialog('Songs', el('div', { className: 'row' }, button('Edit this song as text', async () => { if (song) songText(); }), button('Open a file', async () => { const t = await jam.importSong(); if (t) { load(t); file = await jam.saveSong(song.title, formatSong(song)); dialog.close(); } }), button('Export as Strudel code', async (b) => { if (song) note(b, `Saved: ${await jam.exportCode(song.title, wholeSongCode(song))}`, 'good'); }), button('Quick WAV', async () => { dialog.close(); await exportWav(); }), button('Open folder', () => jam.openFolder('songs'))),
-    ...(locked ? [el('p', { textContent: 'Stop the show to open another song.' })] : []),
-    ...songs.map((s) => el('div', { className: 'item' }, el('span', {}, s.title, el('small', { textContent: s.builtin ? 'example' : new Date(s.changed).toLocaleString() })),
-      Object.assign(button('Open', async () => { load(await jam.loadSong(s.file, s.builtin), s.builtin ? null : s.file); dialog.close(); }), { disabled: locked }), s.builtin ? null : button('Delete', async () => { await jam.deleteSong(s.file); if (file === s.file) file = null; libraryDialog(); }))));
+// Examples come with the app, so removing one only hides it. Your own songs are files and go to the recycle bin.
+const songList = async () => (await jam.songs()).filter((x) => !x.builtin || !S.hiddenSongs.includes(x.file));
+async function addSongs(files) { // [{name, text}] -> what could not be read
+  const bad = [];
+  let last = null;
+  for (const { name, text: t } of files) {
+    const { song: s, problems: first } = parseSong(t);
+    tidySong(s);
+    const { problems } = parseSong(formatSong(s));
+    if (problems.length) bad.push(`${name}: ${first[0] ?? problems[0]}`); else last = { song: s, file: await jam.saveSong(s.title, formatSong(s)) };
+  }
+  return { last, bad };
 }
-$('library').onclick = act(libraryDialog);
-function songText() {
-  const area = el('textarea', { value: formatSong(song), spellcheck: false });
-  openDialog(song.title, area, el('div', { className: 'row' }, button('Check and save', async () => {
+async function libraryDialog(message, kind = 'good') {
+  const all = await jam.songs(), own = all.filter((s) => !s.builtin), examples = all.filter((s) => s.builtin && !S.hiddenSongs.includes(s.file)), hidden = all.filter((s) => s.builtin).length - examples.length, locked = performer.active || preparing;
+  const row = (s) => {
+    const box = el('div', { className: 'item' }), name = el('span', {}, s.title, el('small', { textContent: [s.builtin ? 'comes with the app' : new Date(s.changed).toLocaleString(), !s.builtin && s.file === file && 'open now'].filter(Boolean).join(', ') }));
+    const open = button('Open', async () => { load(await jam.loadSong(s.file, s.builtin), s.builtin ? null : s.file); dialog.close(); });
+    open.disabled = locked;
+    if (s.builtin) { box.append(name, open, button('Remove', async () => { S.hiddenSongs = [...S.hiddenSongs, s.file]; save(); await libraryDialog(`"${s.title}" is removed. You can bring the examples back below.`); })); return box; }
+    const rename = button('Rename', async () => {
+      const input = el('input', { value: s.title, maxLength: 80, ariaLabel: 'New name' });
+      const done = button('Save', async () => {
+        const title = input.value.replace(/\s+/g, ' ').trim();
+        if (!title) throw new Error('Type a name.');
+        const current = s.file === file, t = current ? song : parseSong(await jam.loadSong(s.file)).song;
+        if (current) clearTimeout(mixTimer);
+        const renamed = { ...t, title }, f = await jam.renameSong(s.file, title, formatSong(renamed));
+        if (current) setSong(renamed, { from: f });
+        await libraryDialog();
+      }, 'primary');
+      input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); done.click(); } };
+      box.replaceChildren(input, done, button('Cancel', () => libraryDialog()));
+      input.focus(); input.select();
+    });
+    rename.disabled = locked;
+    box.append(name, open, rename, button('Remove', async () => {
+      if (file === s.file) { clearTimeout(mixTimer); file = S.lastSong = null; save(); }
+      await jam.deleteSong(s.file);
+      await libraryDialog(`"${s.title}" is in the recycle bin.`);
+    }));
+    return box;
+  };
+  const add = button('Add from file', async () => {
+    const files = await jam.importSongs();
+    if (!files.length) return;
+    const { bad } = await addSongs(files), good = files.length - bad.length;
+    await libraryDialog([good && `Added ${good} song${good > 1 ? 's' : ''}.`, bad.length && `Not added: ${bad.join('. ')}`].filter(Boolean).join(' '), bad.length ? 'bad' : 'good');
+  });
+  openDialog('Songs',
+    ...(message ? [el('p', { className: kind, textContent: message })] : []),
+    ...(locked ? [el('p', { textContent: 'Stop the show to open or rename a song.' })] : []),
+    ...(song ? [el('h3', { textContent: `Open now: ${song.title}` }), el('p', { textContent: file ? 'Saved. Mixer changes are saved too.' : 'Not in your songs yet. Save it to keep your mixer changes.' }), el('div', { className: 'row' },
+      button(file ? 'Save a copy' : 'Save to your songs', async () => {
+        const copy = file ? { ...song, title: `${song.title} (copy)` } : song, f = await jam.saveSong(copy.title, formatSong(copy));
+        if (!file) { file = S.lastSong = f; save(); }
+        await libraryDialog(`"${copy.title}" is saved.`);
+      }, file ? '' : 'primary'), button('Edit as text', async () => songText()), button('Quick WAV', async () => { dialog.close(); await exportWav().catch(fail); }), button('Export as Strudel code', async (b) => note(b, `Saved: ${await jam.exportCode(song.title, wholeSongCode(song))}`, 'good')))] : []),
+    el('h3', { textContent: `Your songs (${own.length})` }), el('p', { textContent: 'Every song a model writes is saved here by itself.' }),
+    el('div', { className: 'row' }, add, button('Add from text', async () => songText('')), button('Open folder', () => jam.openFolder('songs'))),
+    ...own.map(row),
+    el('h3', { textContent: 'Examples' }), ...examples.map(row),
+    ...(hidden ? [el('div', { className: 'row' }, button(`Bring back ${hidden} removed example${hidden > 1 ? 's' : ''}`, async () => { S.hiddenSongs = []; save(); await libraryDialog(); }))] : []));
+}
+$('library').onclick = act(() => libraryDialog());
+function songText(blank) { // without an argument: the open song
+  const fresh = blank !== undefined, area = el('textarea', { value: fresh ? blank : formatSong(song), spellcheck: false, placeholder: 'Paste a song here. It starts with "title: ..."' });
+  openDialog(fresh ? 'Add a song' : song.title, area, el('div', { className: 'row' }, button('Check and save', async () => {
     const { song: s, problems } = parseSong(area.value);
     if (problems.length) throw new Error(problems.slice(0, 4).join('. '));
     for (const [n, c] of [...Object.entries(s.layers), ['ending', s.ending.code]]) { const r = await engine.inspect(c, 16); if (!r.ok) throw new Error(`${n}: ${r.error}`); }
     if (performer.active) throw new Error('Stop the show first.');
-    const f = await jam.saveSong(s.title, formatSong(s), file ?? undefined);
+    clearTimeout(mixTimer);
+    const f = await jam.saveSong(s.title, formatSong(s), (!fresh && file) || undefined);
     setSong(s, { from: f }); dialog.close();
   }, 'primary'), button('Back', () => libraryDialog())));
 }
@@ -395,8 +464,10 @@ addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); 
 
 // ---------- start
 if (info.muted) log('Started with the sound off (test mode). Recordings still have sound.');
-load(nightBus);
-log('Press Perform for the example song, or describe your own.');
+// The song you had open last, or else an example you did not remove.
+try { if (S.lastSong) load(await jam.loadSong(S.lastSong), S.lastSong); } catch { S.lastSong = null; }
+if (!song) { const all = await songList(), x = all.find((y) => y.file === 'night-bus.jam') ?? all.find((y) => y.builtin); if (x) load(await jam.loadSong(x.file, true)); }
+log(song ? `Press Perform for "${song.title}", or describe your own song.` : 'Describe a song to start.');
 engine.ready.then((missing) => { if (missing.length) log(`Some sounds could not be loaded (${missing.join(', ')}). Is there internet? They are kept after the first time.`, 'bad'); }).catch(fail);
 loadModels().catch(fail);
 if (!saved.voice) jam.voices({ engine: 'system' }).then((l) => { if (!l.length) throw new Error('none'); }).catch(() => { S.voice.engine = 'off'; log('This computer has no built-in voice, so the narrator is off. You can connect a speech server in Settings.'); });
@@ -411,7 +482,7 @@ const need = (x, name) => { if (typeof x !== 'string' || !x.trim()) throw new Er
 const commands = {
   guide: () => systemPrompt(nightBus),
   state: () => ({ open: about(song), showing: performer.active, preparing, part: now >= 0 ? now + 1 : null, writing: !!writing, radio: !!onAir, recording: !!recorder.active, muted: S.muted || info.muted, model: S.model?.model ?? null, voice: S.voice.engine, log: lastLines() }),
-  songs: async () => (await jam.songs()).map((x) => x.title),
+  songs: async () => (await songList()).map((x) => x.title),
   song: () => (song ? formatSong(song) : ''),
   async putSong({ text }) {
     free();
@@ -425,7 +496,7 @@ const commands = {
   },
   async open({ title }) {
     free();
-    const want = need(title, 'title').toLowerCase(), all = await jam.songs(), x = all.find((y) => y.title.toLowerCase() === want) ?? all.find((y) => y.title.toLowerCase().includes(want));
+    const want = need(title, 'title').toLowerCase(), all = await songList(), x = all.find((y) => y.title.toLowerCase() === want) ?? all.find((y) => y.title.toLowerCase().includes(want));
     if (!x) throw new Error('no such song: GET /songs');
     load(await jam.loadSong(x.file, x.builtin), x.builtin ? null : x.file);
     return about(song);

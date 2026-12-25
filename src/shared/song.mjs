@@ -107,10 +107,13 @@ export function songProblems(s) {
   return bad;
 }
 
+const empty = /^\s*\[[^\]]*\]\s*$/; // a mood without words
+
 // Small slips that have one obvious repair. Returns what was changed.
 export function tidySong(s) {
   const done = [];
   const punct = (x) => { if (x.say && !/[.!?…]["')]?$/.test(x.say)) { x.say = x.say.replace(/[\s,;:–-]+$/, '') + '.'; done.push('punctuation'); } };
+  for (const x of [...s.sections, s.ending]) if (empty.test(x.say ?? '')) x.say = '';
   s.sections.forEach(punct);
   punct(s.ending);
   for (const x of s.sections) if (x.bars > 0 && x.bars % s.phrase) { x.bars = Math.max(s.phrase, Math.round(x.bars / s.phrase) * s.phrase); done.push('section length'); }
@@ -121,6 +124,18 @@ export function tidySong(s) {
   const ring = slow * (clip ? Number(clip[1]) : 1);
   if (ring > 0 && Math.abs(ring - s.ending.ring) > 0.01) { s.ending.ring = ring; done.push('ending ring'); }
   return [...new Set(done)];
+}
+
+// A bare opening gets boring fast: drums alone about 8 seconds, any other thin part about 17. Returns true if something got shorter.
+const pitched = (code) => /\b(note|n|chord|freq)\(/.test(stripStrings(code));
+export function trimOpening(s) {
+  let cut = false;
+  for (const x of s.sections) {
+    if (x.layers.length > 3) break;
+    const seconds = x.layers.some((n) => pitched(s.layers[n])) ? 17 : 8, most = Math.max(s.phrase, Math.floor((seconds * s.bpm) / 240 / s.phrase) * s.phrase);
+    if (x.bars > most) { x.bars = most; cut = true; }
+  }
+  return cut;
 }
 
 const head = (s) => `// ${s.title} - ${s.bpm} bpm${s.key ? `, ${s.key}` : ''}\nsetcpm(${s.bpm}/4)\n`;

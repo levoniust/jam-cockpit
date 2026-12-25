@@ -72,6 +72,7 @@ test('songs: names are safe, nothing is overwritten by accident, no way out of t
   assert.equal(safeName('../a:b/c?'), 'a b c'); assert.equal(safeName('CON'), 'CON_'); assert.equal(safeName(''), 'Untitled');
   const dir = temp(), lib = makeLibrary(() => dir, new URL('../../songs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'));
   const a = await lib.save('Hi', 'title: Hi'), b = await lib.save('Hi', 'title: Hi 2'); assert.notEqual(a, b); await lib.save('Hi', 'title: Hi 3', a); assert.equal(await lib.load(a), 'title: Hi 3');
+  const c = await lib.rename(b, 'New/name', 'title: New/name'); assert.equal(c, 'New name.jam'); assert.deepEqual((await lib.list()).filter((s) => !s.builtin).map((s) => s.title).sort(), ['Hi 3', 'New/name']); await assert.rejects(lib.rename('../x.jam', 'y', 'z'));
   assert.equal((await lib.list()).filter((s) => s.builtin).length, 3); await assert.rejects(lib.load('../x.jam')); await assert.rejects(lib.load('/etc/passwd'));
 });
 test('recordings: header fits the sound, a thrown away one is gone', async () => {

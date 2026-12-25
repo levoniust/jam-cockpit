@@ -1,13 +1,16 @@
+import { moodOf, words } from '../shared/moods.mjs';
+
 // The voice in the mix. All lines are made before the music starts, so nothing lags; the music steps back while it speaks.
 const SPEECH_RMS = 0.085; // loudness of speech at volume 100, measured on the loud parts
 
 export class Narrator {
   constructor(bus, jam) { this.bus = bus; this.jam = jam; this.lines = new Map(); this.playing = new Set(); this.until = 0; this.volume = 55; this.ducking = true; }
-  async prepare(texts, config, onLine = () => {}) {
+  // feeling: { emotion, tone } from the options
+  async prepare(texts, config, onLine = () => {}, feeling = {}) {
     this.lines.clear();
     let n = 0;
     for (const text of texts) {
-      const wav = await this.jam.speak({ ...config, text });
+      const wav = await this.jam.speak({ ...config, text: words(text), mood: moodOf(text, feeling) });
       const buffer = await this.bus.ctx.decodeAudioData(new Uint8Array(wav).buffer);
       let sum = 0, count = 0, peak = 0;
       for (const x of buffer.getChannelData(0)) { const v = Math.abs(x); if (v > peak) peak = v; if (v > 0.01) { sum += v * v; count++; } }

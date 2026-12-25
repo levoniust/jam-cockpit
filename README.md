@@ -8,7 +8,7 @@ Describe a song. A model on your own computer writes it, and then you watch it b
 
 - **Writes songs** with the model you choose. Every layer is tested in silence first. Mistakes go back to the model until the song works.
 - **Performs them**: each change is typed on screen and comes in exactly on the bar line. Click a part to jump to it, or move the mixer while it plays.
-- **Speaks**: a narrator announces the parts, with your computer's own voice or any speech server with the OpenAI API. The music steps back while it talks.
+- **Speaks**: a narrator announces the parts, with your computer's own voice or any speech server with the OpenAI API. The music steps back while it talks. It has 15 moods, chosen by the model line by line or by you. Higgs speech models and models that take instructions act them out; other voices change speed, and pitch where they can.
 - **Records** sound (WAV or a small file), music without the voice, or video with sound. The volume and mute buttons do not affect recordings.
 - **Changes songs**: "make it faster and add an organ".
 - **Radio**: song after song. The next one is written while this one plays.
@@ -46,7 +46,7 @@ If npm says it blocked install scripts, run `node node_modules/electron/install.
 
 ## Songs are text files
 
-A `.jam` file has named layers, a list of parts and an ending. Songs live in `Music/Jam Cockpit/songs`. See [docs/SONGS.md](docs/SONGS.md).
+A `.jam` file has named layers, a list of parts and an ending. Songs live in `Music/Jam Cockpit/songs`, and every new one is saved there by itself. The **Songs** window opens, adds, copies, renames and removes them. See [docs/SONGS.md](docs/SONGS.md).
 
 ## Privacy and safety
 

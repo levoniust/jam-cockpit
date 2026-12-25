@@ -1,5 +1,6 @@
 // Turns a wish into a song: asks the model, checks every layer in silence, and sends mistakes back until it is right.
-import { formatSong, parseSong, songBars, songProblems, songSeconds, tidySong } from './song.mjs';
+import { MOODS } from './moods.mjs';
+import { formatSong, parseSong, songBars, songProblems, songSeconds, tidySong, trimOpening } from './song.mjs';
 
 export const OPTIONS = {
   genre: ['', 'Lo-fi', 'House', 'Deep house', 'Synthwave', 'Ambient', 'Funk', 'Disco', 'Trance', 'Techno', 'Trip-hop', 'Chiptune', 'Jazz', 'Reggae / dub', 'Drum and bass', 'Cinematic', 'Folk', 'Latin'],
@@ -22,6 +23,7 @@ export function songRequest(prompt, o) {
   if (o.waves) want.push(`Shape: build up, then drop back to something quiet, and come back stronger. Do this ${o.waves} time${o.waves > 1 ? 's' : ''}`);
   want.push(o.narrator === 'off' ? 'Narrator: none. Leave the third column of every section and "say" empty'
     : `Narrator: ${o.narrator === 'few' ? 'three to five short lines in the whole song, including the first section and the ending. Leave the others empty' : 'one short line for every section and for the ending'}${o.tone ? `. Style: ${o.tone}` : ''}`);
+  if (o.narrator !== 'off') want.push(o.emotion === 'none' ? 'Voice: no moods in brackets' : o.emotion in MOODS ? `Voice: ${MOODS[o.emotion].how}, in every line. Choose words that fit. No moods in brackets` : 'Voice: start every narration line with a mood in brackets that fits the style and that moment of the song. Vary them');
   return `${prompt.trim() || 'Surprise me with something worth listening to.'}\n\n${want.map((w) => `- ${w}.`).join('\n')}`;
 }
 
@@ -48,6 +50,7 @@ RULES
 - BARS is a multiple of phrase. Sections are 4, 8 or 16 bars. Use phrase: 8 when a layer has a pattern of 8 bars.
 - One cycle is one bar of four beats. Do not write setcpm, comments, variables, semicolons or $: lines.
 - Every narration line ends with . ! or ? and has no | in it.
+- A narration line can start with ONE mood for the voice, in brackets: [excited] Here come the drums! Only these: ${Object.keys(MOODS).join(', ')}.
 
 STRUDEL
 - Drums: s("bd ~ sd ~").bank("tr909"). Names: bd sd cp hh oh rim lt mt ht cr rd. Banks: tr909 tr808 tr707 linndrum. Noise: s("white*16"), s("pink*8").
@@ -58,6 +61,8 @@ STRUDEL
 - Always double quotes. Never join strings with +. Use only functions you see here or are sure about.
 
 MAKE IT WORTH HEARING
+- Open with a tune, chords or a bass line. Never drums alone for more than 4 bars. Within 30 seconds the listener has heard a beat, a bass and a tune.
+- Openings use sections of 4 or 8 bars. Save 16 bars for the fullest parts, and do not give every section the same length.
 - Start with one or two sounds. Add one idea at a time. Take the drums away before the biggest moment. Strip back, then end.
 - Kick and bass low, chords in the middle, one tune on top. Never two busy layers in one range.
 - Loudness: kick .8, snare or clap .4, bass .32, tune .2, hats .05 to .2, chords and pads .1 to .16. Uneven hats sound human: .gain("[.1 .04 .2 .06]*4").
@@ -119,6 +124,7 @@ export async function writeSong({ ask, inspect, sounds, example, prompt, options
     ? `This is the song now:\n\n${formatSong(current)}\n\nChange it like this: ${prompt.trim()}\n\nKeep everything else as it is. Answer with the complete changed song in the same format.${options.narrator === 'off' ? ' There is no narrator.' : ''}`
     : `Write this song:\n${songRequest(prompt, options)}` }];
   let song = null, effort = options.effort, best = null;
+  const opening = (s) => { if (!current && trimOpening(s)) log('The opening was too bare for too long, so it is shorter now.'); };
   for (let round = 0; round <= repairs; round++) {
     let r = await ask({ system, messages, effort }, onText);
     if (r.stop === 'length' && effort !== 'low') { // it thought until its limit
@@ -126,6 +132,7 @@ export async function writeSong({ ask, inspect, sounds, example, prompt, options
       effort = 'low';
       r = await ask({ system, messages, effort }, onText);
     }
+    if (!r.text.trim()) { log('The model sent an empty answer. Asking once more.'); r = await ask({ system, messages, effort }, onText); }
     if (!r.text.trim()) throw new Error('the model gave an empty answer');
     if (r.stop === 'cut') log('The connection ended early. Checking what arrived.');
     song = round && song ? overlay(song, r.text) : parseSong(r.text).song;
@@ -137,7 +144,7 @@ export async function writeSong({ ask, inspect, sounds, example, prompt, options
     if (!current && !round && song.sections.length && songSeconds(song) < options.minutes * 60 * 0.6)
       problems.push(`the song is too short: ${songBars(song)} bars are ${(songSeconds(song) / 60).toFixed(1)} minutes, and about ${options.minutes} were asked. Send a longer [sections] list, with new layers if needed`);
     if (!best || problems.length <= best.problems.length) best = { song: structuredClone(song), problems, broken };
-    if (!problems.length) return { song, rounds: round, dropped: [] };
+    if (!problems.length) { opening(song); return { song, rounds: round, dropped: [] }; }
     log(`Found ${problems.length} problem${problems.length > 1 ? 's' : ''}: ${problems.slice(0, 3).join('; ')}`);
     if (round < repairs) {
       messages.push({ role: 'assistant', content: r.text }, { role: 'user', content: `The check found problems:\n${only(problems)}\n\nSend ONLY the corrected lines, under their heading ([layers], [sections] or [ending]). Send the whole [sections] list if a section is wrong. No explanation.` });
@@ -146,6 +153,7 @@ export async function writeSong({ ask, inspect, sounds, example, prompt, options
   }
   const { song: rest, gone } = dropBroken(best.song, best.broken);
   tidySong(rest);
+  opening(rest);
   const left = await checkSong(rest, inspect, sounds);
   if (left.problems.length) throw new Error(`the song still has mistakes after ${repairs} repairs: ${left.problems[0]}. Try again, or choose another model`);
   return { song: rest, rounds: repairs, dropped: gone };

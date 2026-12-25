@@ -1,7 +1,7 @@
 // The main process: one window, and everything the window itself may not do (files, network, keys, programs).
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, protocol, safeStorage, session, shell } from 'electron';
 import { readFile } from 'node:fs/promises';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeControl } from './control.mjs';
 import { makeLibrary, makeRecordings } from './files.mjs';
@@ -104,9 +104,10 @@ const api = {
 
   songs: () => library.list(), loadSong: (f, b) => library.load(f, b), saveSong: (t, text, f) => library.save(t, text, f), exportCode: (t, c) => library.exportCode(t, c),
   deleteSong: async (f) => shell.trashItem(library.path(f)),
-  async importSong() {
-    const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Songs', extensions: ['jam', 'txt'] }], properties: ['openFile'] });
-    return r.canceled ? null : readFile(r.filePaths[0], 'utf8');
+  renameSong: (f, title, text) => library.rename(f, title, text),
+  async importSongs() {
+    const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Songs', extensions: ['jam', 'txt'] }], properties: ['openFile', 'multiSelections'] });
+    return Promise.all(r.canceled ? [] : r.filePaths.map(async (p) => ({ name: basename(p), text: await readFile(p, 'utf8') })));
   },
   recordStart: (o) => recordings.start(o), recordFinish: (id, discard) => recordings.finish(id, discard),
   // Only things in the app's own folder can be shown.
