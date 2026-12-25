@@ -106,6 +106,7 @@ performer.addEventListener('section', ({ detail }) => { now = detail.index; star
 performer.addEventListener('ending', () => { now = song.sections.length; marks(); });
 
 const recordOptions = (what = S.record.what) => ({ video: { what: 'video' }, audio: { what: 'audio' }, small: { what: 'audio', format: 'small' }, music: { what: 'audio', sound: 'music' } })[what];
+recorder.onfail = (e) => log(`The recording stopped working (${e.message}). The music plays on. "Sound only" (WAV) works on every computer.`, 'bad');
 async function startRecording(options = recordOptions()) { await recorder.start({ ...options, title: song?.title ?? 'Jam' }); buttons(); }
 async function stopRecording() {
   const r = await recorder.stop();

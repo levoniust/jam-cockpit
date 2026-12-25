@@ -58,6 +58,23 @@ if (!only || only === 'sound') await step('a show with a narrator, recorded as W
   return `${l.length / 10} s, loudest ${Math.max(...l).toFixed(2)}`;
 });
 if (!only || only === 'video') await step('a show recorded as video', async () => { const r = await show('video'), f = recorded(r, /\.(mp4|webm)$/); const size = statSync(f).size; assert.ok(size > 200000, `${size} bytes`); return `${f} ${(size / 1e6).toFixed(1)} MB`; });
+if (!only || only === 'video') await step('an encoder that refuses is replaced, and a dead one leaves no empty file', async () => {
+  const r = await page.evaluate(async () => {
+    const c = cockpit, Real = MediaRecorder, out = { rate: c.engine.ctx.sampleRate, log: document.querySelector('#log') };
+    let refuse = 1, made = 0;
+    window.MediaRecorder = class extends Real { start(ms) { made++; if (refuse-- > 0) setTimeout(() => this.onerror({ error: new Error('refused') }), 50); else super.start(ms); } };
+    try {
+      await c.recorder.start({ format: 'small', title: 'second try' }); await new Promise((r) => setTimeout(r, 2500));
+      out.bytes = (await c.recorder.stop()).bytes; out.made = made;
+      refuse = 99; out.log.replaceChildren();
+      const path = await c.recorder.start({ format: 'small', title: 'dead' }); await new Promise((r) => setTimeout(r, 600));
+      out.log = out.log.innerText; out.path = path; out.left = c.recorder.current.path; out.error = await c.recorder.stop().then(() => null, (e) => e.message);
+    } finally { window.MediaRecorder = Real; }
+    return out;
+  });
+  assert.equal(r.rate, 48000); assert.ok(r.bytes > 500, `${r.bytes} bytes`); assert.equal(r.made, 2);
+  assert.match(r.log, /stopped working \(refused\)/); assert.match(r.error, /^Nothing was recorded: refused/); assert.ok(!existsSync(r.path) && !existsSync(r.left), 'no empty file is left');
+});
 if (!only || only === 'stop') await step('stop in the middle, then play again', async () => {
   const r = await page.evaluate(async () => { const c = cockpit; c.S.record.auto = false; c.S.voice.engine = 'off'; const p = c.perform().catch((e) => e.message); await new Promise((r) => setTimeout(r, 6000)); const before = c.engine.playing; c.stopAll(); const how = await p; await new Promise((r) => setTimeout(r, 300)); const after = c.engine.playing; await c.engine.start(); const again = c.engine.playing; c.engine.stop(); return { before, how, after, again }; });
   assert.deepEqual(r, { before: true, how: 'stopped', after: false, again: true });

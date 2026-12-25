@@ -58,7 +58,7 @@ export async function prebake() {
 export class Engine extends EventTarget {
   constructor(root) {
     super();
-    this.ctx = new AudioContext({ latencyHint: 'playback' });
+    this.ctx = new AudioContext({ latencyHint: 'playback', sampleRate: 48000 }); // fixed: at the 96 kHz of some sound cards, Windows cannot make AAC sound
     setAudioContext(this.ctx);
     this.bus = makeBus(this.ctx);
     this.lastError = null;

@@ -1,7 +1,7 @@
 {
   "name": "jam-cockpit",
   "productName": "Jam Cockpit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ask an AI for a song, watch it type the music live in Strudel, hear it narrate, and record the show.",
   "license": "AGPL-3.0-or-later",
   "author": "levoniust <33678948+levoniust@users.noreply.github.com>",
