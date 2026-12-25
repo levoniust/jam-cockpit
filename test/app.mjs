@@ -105,6 +105,16 @@ if (!only || only === 'radio') await step('radio: a model writes the next song w
     assert.match(asked[0], /Already played: Test tune/); assert.match(asked[1], /unknown sound: tr909_nosuchsound/);
   } finally { model.close(); model.closeAllConnections(); }
 });
+if (!only || only === 'agent') await step('jump back from the last part', async () => {
+  const r = await page.evaluate(async (text) => {
+    const c = cockpit, seen = []; c.S.voice.engine = 'off'; c.S.record.auto = false; c.load(text);
+    const last = c.song.sections.length - 1, on = (e) => { seen.push(e.detail.index); if (seen.length === 1) setTimeout(() => c.performer.jump(0), 300); if (seen.length === 2) setTimeout(() => c.performer.jump(last), 300); };
+    c.performer.addEventListener('section', on);
+    const rep = await c.perform(last); c.performer.removeEventListener('section', on);
+    return { seen, last, ending: !!rep?.ending };
+  }, tune);
+  assert.deepEqual(r.seen, [r.last, 0, r.last]); assert.ok(r.ending);
+});
 if (!only || only === 'agent') await step('an agent can work the app, others cannot', async () => {
   const { url: at, file } = await page.evaluate(async () => { cockpit.S.voice.engine = 'off'; cockpit.S.record.auto = false; return jam.control(true); });
   const { key } = JSON.parse(readFileSync(file, 'utf8'));

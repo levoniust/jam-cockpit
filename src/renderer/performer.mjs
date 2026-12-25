@@ -58,43 +58,48 @@ export class Performer extends EventTarget {
     };
 
     try {
-      let prev = null, entered = 0, i = from;
-      while (i < to) {
-        const s = song.sections[i];
-        if (!prev) {
-          say(s.say);
-          engine.setCode('');
-          const code = sectionCode(song, s.layers);
-          await type(code, typingChunk('', [code], 6));
-          await engine.start();
-          run.started = true;
-          run.good = code;
-        } else {
-          const planned = entered + prev.bars;
-          const docs = editSteps(song, prev.layers, s.layers), now = sectionCode(song, prev.layers);
-          const chunk = typingChunk(now, docs, (planned - entered - 1.5) * barSec);
-          await idle(run.jump !== null ? 0 : planned - typingSeconds(now, docs, chunk) / barSec - 1, prev.layers);
-          if (run.jump !== null) { i = run.jump; run.jump = null; run.skipped = true; prev = { ...prev, bars: 0 }; if (song.sections[i] !== s) continue; }
-          say(s.say);
-          for (const d of docs) await type(d, run.skipped ? Math.max(chunk, 6) : chunk);
-          entered = await line(song.phrase, run.skipped ? 0 : planned);
-          run.dirty = false;
-          const want = sectionCode(song, s.layers);
-          if (engine.code !== want) engine.setCode(want);
-          await engine.evaluate();
-          run.good = want;
-          if (entered > planned && !run.skipped) report.slipped.push({ section: i, planned, bar: entered });
-          run.skipped = false;
+      let prev = null, entered = 0, i = from, planned, code, chunk;
+      for (;;) { // until the ending is reached
+        while (i < to) {
+          const s = song.sections[i];
+          if (!prev) {
+            say(s.say);
+            engine.setCode('');
+            const code = sectionCode(song, s.layers);
+            await type(code, typingChunk('', [code], 6));
+            await engine.start();
+            run.started = true;
+            run.good = code;
+          } else {
+            const planned = entered + prev.bars;
+            const docs = editSteps(song, prev.layers, s.layers), now = sectionCode(song, prev.layers);
+            const chunk = typingChunk(now, docs, (planned - entered - 1.5) * barSec);
+            await idle(run.jump !== null ? 0 : planned - typingSeconds(now, docs, chunk) / barSec - 1, prev.layers);
+            if (run.jump !== null) { i = run.jump; run.jump = null; run.skipped = true; prev = { ...prev, bars: 0 }; if (song.sections[i] !== s) continue; }
+            say(s.say);
+            for (const d of docs) await type(d, run.skipped ? Math.max(chunk, 6) : chunk);
+            entered = await line(song.phrase, run.skipped ? 0 : planned);
+            run.dirty = false;
+            const want = sectionCode(song, s.layers);
+            if (engine.code !== want) engine.setCode(want);
+            await engine.evaluate();
+            run.good = want;
+            if (entered > planned && !run.skipped) report.slipped.push({ section: i, planned, bar: entered });
+            run.skipped = false;
+          }
+          report.entries.push({ section: i, bar: entered, at: +engine.bar.toFixed(2) });
+          this.emit('section', { index: i, bar: entered, bars: s.bars });
+          prev = s;
+          i++;
         }
-        report.entries.push({ section: i, bar: entered, at: +engine.bar.toFixed(2) });
-        this.emit('section', { index: i, bar: entered, bars: s.bars });
-        prev = s;
-        i++;
+        if (to < song.sections.length) { await waitUntil(entered + prev.bars); return report; }
+        planned = entered + prev.bars; code = endingCode(song);
+        const now = sectionCode(song, prev.layers);
+        chunk = typingChunk(now, [code], (planned - entered - 1.5) * barSec);
+        await idle(planned - typingSeconds(now, [code], chunk) / barSec - 1, prev.layers);
+        if (run.jump !== null) { i = run.jump; run.jump = null; run.skipped = true; prev = { ...prev, bars: 0 }; continue; } // back into the song
+        break;
       }
-      if (to < song.sections.length) { await waitUntil(entered + prev.bars); return report; }
-      const planned = entered + prev.bars, code = endingCode(song), now = sectionCode(song, prev.layers);
-      const chunk = typingChunk(now, [code], (planned - entered - 1.5) * barSec);
-      await idle(planned - typingSeconds(now, [code], chunk) / barSec - 1, prev.layers);
       say(song.ending.say);
       await type(code, chunk);
       // A .slow(N) chord starts only on bars divisible by N.
