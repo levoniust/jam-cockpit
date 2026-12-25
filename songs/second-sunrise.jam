@@ -1,0 +1,46 @@
+title: Second Sunrise
+bpm: 126
+key: f# minor
+phrase: 8
+
+[layers]
+kick = s("bd*4").bank("tr909").gain(.8)
+clap = s("~ cp ~ <cp cp cp [cp ~ ~ cp]>").bank("tr909").gain(.36).room(.2)
+hats = s("[~ oh]*4").bank("tr909").gain(.17).clip(.4)
+shaker = s("hh*16").bank("tr909").gain("[.05 .03 .12 .06]*4").swingBy(.15, 8).pan(sine.slow(4).range(.3,.7))
+roll = s("<~ ~ ~ ~ sd*4 sd*4 sd*8 sd*16>").bank("tr909").gain(saw.slow(8).range(.05,.35))
+bass = note("<[~ f#2]*4 [~ d2]*4 [~ a2]*4 [~ e2]*4>").s("sawtooth").lpf(500).lpq(3).decay(.18).sustain(.2).gain(.34)
+bass2 = note("<[f#1 ~ f#2 f#1 ~ f#2 e2 f#2] [d2 ~ d3 d2 ~ d3 c#3 d3] [a1 ~ a2 a1 ~ a2 g#2 a2] [e2 ~ e3 e2 ~ e3 b2 g#2]>").s("sawtooth").lpf(sine.fast(2).range(350,1300)).lpq(5).decay(.2).sustain(.3).gain(.32)
+stab = note("<[f#3,a3,c#4,e4,g#4] [d3,f#3,a3,c#4,e4] [e3,a3,b3,c#4,e4] [e3,g#3,b3,c#4,f#4]>").struct("[~ x]*2 ~ x ~ [x x]").s("sawtooth").lpf(1500).decay(.14).sustain(0).gain(.13).room(.3).delay(.2)
+pump = note("<[f#3,a3,c#4,e4,g#4] [d3,f#3,a3,c#4,e4] [e3,a3,b3,c#4,e4] [e3,g#3,b3,c#4,f#4]>").struct("[~ x]*4").s("supersaw").attack(.06).release(.15).lpf(sine.slow(16).range(900,2600)).gain(.13).room(.4)
+pad = note("<[f#3,a3,c#4,e4,g#4] [d3,f#3,a3,c#4,e4] [e3,a3,b3,c#4,e4] [e3,g#3,b3,c#4,f#4]>").s("supersaw").attack(.3).release(.6).lpf(sine.slow(8).range(500,1700)).gain(.12).room(.6)
+hook = note("<[c#5 ~ e5 ~ f#5 e5 ~ c#5] [~ a4 ~ c#5 e5 ~ c#5 ~] [b4 ~ c#5 ~ e5 c#5 ~ a4] [~ b4 ~ g#4 b4 ~ e5 ~]>").s("triangle").decay(.25).sustain(0).gain(.34).delay(.35).room(.3)
+lead = note("<[f#5 ~ ~ e5 ~ ~ c#5 ~] [a4 ~ ~ c#5 ~ ~ e5 ~] [c#5 ~ ~ b4 ~ ~ a4 b4] [b4 ~ ~ e5 ~ g#5 ~ ~]>").s("supersaw").lpf(2600).attack(.01).release(.2).gain(.17).delay(.3).room(.4)
+lead2 = note("<[f#5 ~ a5 e5 ~ f#5 c#5 ~] [a5 ~ f#5 e5 ~ c#5 e5 ~] [c#6 ~ b5 a5 ~ e5 a5 b5] [b5 ~ g#5 e5 ~ g#5 b5 ~]>").s("supersaw").lpf(3400).attack(.01).release(.2).gain(.16).delay(.3).room(.4)
+arp = note("<[f#4 a4 c#5 e5]*4 [d4 f#4 a4 c#5]*4 [a4 c#5 e5 b4]*4 [e4 g#4 b4 c#5]*4>").s("square").lpf(sine.slow(8).range(700,2600)).decay(.08).sustain(0).gain(.1).pan(sine.fast(2).range(.25,.75)).delay(.25)
+rise = s("white*16").decay(.05).sustain(0).hpf(saw.slow(8).range(400,7000)).gain(saw.slow(8).range(.01,.15))
+
+[sections]
+8 | hook | Second sunrise. One little tune, all on its own.
+8 | kick, hook | Here come the feet!
+8 | kick, clap, hats, hook | Claps and open hats.
+8 | kick, clap, hats, bass, hook | Bass on the off beat.
+16 | kick, clap, hats, bass, pump, hook | First wave. The chords open up.
+8 | pad, hook | And out. Just air.
+8 | roll, pad, hook, rise | Climbing!
+16 | kick, clap, hats, bass2, pump, lead | Second wave. Disco bass and a lead on top.
+8 | kick, clap, shaker, bass2 | Pull it back. Drums and bass, in the pocket.
+8 | kick, clap, shaker, bass2, stab | Little stabs start to answer.
+8 | pad, arp | Out again. Lights down.
+8 | roll, pad, arp, rise | Hold on.
+16 | kick, clap, hats, shaker, bass2, pump, lead2, arp | Third wave. Everybody up!
+8 | kick, clap, hats, shaker, bass2, pump, hook, arp | The first tune comes home.
+8 | kick, hats, bass, hook | Letting go, one piece at a time.
+8 | kick, hook | Just the tune and the feet.
+
+[ending]
+code = note("[f#2,c#3,a3,e4,g#4,c#5]").s("supersaw").slow(4).clip(.5).attack(.03).release(.6).lpf(2000).gain(.18).room(.8)
+loop: 4
+ring: 2
+tail: 1
+say: Good morning!

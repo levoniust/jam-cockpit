@@ -1,0 +1,22 @@
+title: Test tune
+bpm: 200
+phrase: 4
+
+[layers]
+kick = s("bd*4").bank("tr909").gain(.8)
+hats = s("hh*8").bank("tr909").gain(.2)
+bass = note("<c2 g1>").s("sawtooth").lpf(600).gain(.3)
+keys = note("<[c4,e4,g4] [d4,g4,b4]>").s("gm_epiano1").gain(.4)
+
+[sections]
+4 | kick | First line.
+4 | kick, hats, bass | Second line.
+4 | hats, bass, keys |
+4 | kick, bass, keys | Last line.
+
+[ending]
+code = note("[c3,g3,e4]").s("triangle").slow(4).clip(.5).release(.3).gain(.4)
+loop: 4
+ring: 2
+tail: 1
+say: Goodbye.

@@ -1,0 +1,36 @@
+title: Night Bus
+bpm: 124
+key: d minor
+phrase: 4
+
+[layers]
+kick = s("bd ~ ~ <~ bd> ~ ~ ~ ~ ~ ~ bd ~ ~ <~ ~ ~ bd> ~ ~").bank("tr909").gain(.8)
+clap = s("~ cp ~ cp").bank("tr909").gain(.38).room(.25)
+hats = s("hh*16").bank("tr909").gain("[.1 .04 .24 .06]*4").swingBy(.2, 8).pan(sine.slow(3).range(.35,.65))
+bass = note("<[d2 ~ ~ d2 ~ ~ f2 ~] [bb1 ~ ~ bb1 ~ ~ d2 ~] [g1 ~ ~ g1 ~ ~ bb1 ~] [a1 ~ ~ a1 ~ ~ c#2 ~]>").s("sawtooth").lpf(420).lpq(4).decay(.22).sustain(.2).gain(.34)
+bass2 = note("<[d2 ~ d2 d3 ~ d2 f2 ~] [bb1 ~ bb1 bb2 ~ bb1 d2 ~] [g1 ~ g1 g2 ~ g1 bb1 ~] [a1 ~ a1 a2 ~ a1 c#2 e2]>").s("sawtooth").lpf(sine.fast(4).range(220,1500)).lpq(6).decay(.25).sustain(.3).gain(.32)
+stab = note("<[d3,f3,a3,c4,e4] [bb2,d3,f3,a3,c4] [g2,d3,f3,bb3,d4] [a2,c#3,g3,bb3,e4]>").struct("~ x ~ ~ x ~ ~ [~ x]").s("sawtooth").lpf(1100).decay(.16).sustain(0).gain(.16).room(.4).delay(.3)
+pad = note("<[d3,f3,a3,c4,e4] [bb2,d3,f3,a3,c4] [g2,d3,f3,bb3,d4] [a2,c#3,g3,bb3,e4]>").s("supersaw").attack(.4).release(.6).lpf(sine.slow(8).range(500,1600)).gain(.13).room(.6)
+bell = note("<[a4 ~ ~ e5 ~ ~ d5 ~] [~ ~ c5 ~ ~ a4 ~ ~] [bb4 ~ ~ d5 ~ ~ f5 ~] [~ e5 ~ c#5 ~ ~ ~ ~]>").s("sine").fm(1.6).fmh(3).decay(.5).sustain(0).gain(.26).delay(.45).room(.5)
+bell2 = note("<[a4 ~ e5 a5 ~ ~ d5 ~] [~ ~ c5 f5 ~ a4 ~ ~] [bb4 ~ d5 g5 ~ ~ f5 ~] [~ e5 ~ c#5 ~ e5 g5 ~]>").s("sine").fm(1.6).fmh(3).decay(.5).sustain(0).gain(.26).delay(.45).room(.5)
+rise = s("white*16").decay(.05).sustain(0).hpf(saw.slow(4).range(500,7000)).gain(saw.slow(4).range(.01,.16))
+
+[sections]
+4 | kick | Night bus. Just the engine, a broken two step kick.
+4 | kick, hats | Shuffled hats, a little late on purpose.
+4 | kick, clap, hats | Claps on two and four.
+8 | kick, clap, hats, bass | Here is a round, lazy bass.
+8 | kick, clap, hats, bass, stab | Chord stabs between the beats, like street lights going past.
+8 | kick, clap, hats, bass, stab, bell | A glass bell takes the tune.
+8 | pad, bell | Drums out. Warm pads. Look out of the window.
+4 | hats, pad, bell, rise | Something is coming.
+16 | kick, clap, hats, bass2, stab, pad, bell2 | Drop. The bass starts talking.
+8 | kick, clap, hats, bass2, stab, pad | Bell steps off the bus.
+4 | kick, bass, pad | Down to kick, bass and pads.
+
+[ending]
+code = note("[d2,a2,f3,c4,e4,a4]").s("supersaw").slow(4).clip(.5).attack(.05).release(.6).lpf(1300).gain(.2).room(.8)
+loop: 4
+ring: 2
+tail: 1
+say: Last stop. Let it ring.

@@ -1,0 +1,39 @@
+{
+  "name": "jam-cockpit",
+  "productName": "Jam Cockpit",
+  "version": "0.1.0",
+  "description": "Ask an AI for a song, watch it type the music live in Strudel, hear it narrate, and record the show.",
+  "license": "AGPL-3.0-or-later",
+  "author": "levoniust <33678948+levoniust@users.noreply.github.com>",
+  "homepage": "https://github.com/levoniust/jam-cockpit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/levoniust/jam-cockpit.git"
+  },
+  "type": "module",
+  "main": "dist/main/main.mjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "test": "node --test test/unit/*.test.mjs",
+    "test:app": "node build.mjs && node test/app.mjs",
+    "dist:win": "node build.mjs && electron-builder --win --x64",
+    "dist:linux": "node build.mjs && electron-builder --linux --x64"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@strudel/codemirror": "^1.4.0",
+    "@strudel/core": "^1.3.0",
+    "@strudel/draw": "^1.3.0",
+    "@strudel/mini": "^1.3.0",
+    "@strudel/soundfonts": "^1.4.0",
+    "@strudel/tonal": "^1.3.0",
+    "@strudel/transpiler": "^1.3.0",
+    "@strudel/webaudio": "^1.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "superdough": "^1.4.0"
+  }
+}

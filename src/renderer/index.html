@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jam Cockpit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="ask" class="panel">
+    <header>
+      <h1>Jam Cockpit</h1>
+      <label class="model"><span class="sr">Model</span><select id="model" title="The model that writes your songs"></select></label>
+      <button id="connections" title="Add or change model connections">Models</button>
+      <button id="settings" title="Voice, look, recording">Settings</button>
+    </header>
+    <textarea id="prompt" rows="3" aria-label="What kind of song?" placeholder="What kind of song? For example: a rainy night drive that slowly wakes up"></textarea>
+    <details id="options">
+      <summary><span>Options</span><span id="optionSummary"></span></summary>
+      <div class="grid">
+        <label>Genre<select data-o="genre"></select></label>
+        <label>Mood<select data-o="mood"></select></label>
+        <label>Energy<select data-o="energy"></select></label>
+        <label>Key<select data-o="key"></select></label>
+        <label>Length<select data-o="minutes"></select></label>
+        <label>Tempo<input data-o="bpm" type="number" min="40" max="200" placeholder="auto"></label>
+        <label>Quiet breaks<select data-o="waves"></select></label>
+        <label>Narrator<select data-o="narrator"></select></label>
+        <label>Narrator style<select data-o="tone"></select></label>
+        <label>Creativity<select data-o="creativity"></select></label>
+        <label>Thinking<select data-o="effort"></select></label>
+      </div>
+    </details>
+    <div class="row">
+      <button id="write" class="primary">Write a song</button>
+      <button id="change" title="Uses the text above as the change you want">Change this song</button>
+      <button id="cancel" hidden>Cancel</button>
+      <button id="library">Songs</button>
+    </div>
+    <div id="log" role="log" aria-live="polite"></div>
+  </section>
+  <div id="split" role="separator" aria-label="Drag to resize"></div>
+  <section id="look" class="panel">
+    <canvas id="spectrum" aria-label="Spectrum"></canvas>
+    <canvas id="waterfall" aria-label="Waterfall"></canvas>
+  </section>
+  <section id="stage" class="panel">
+    <header>
+      <div id="title"><strong id="songTitle">No song yet</strong><span id="songInfo"></span></div>
+      <span id="clock"></span>
+    </header>
+    <div id="transport" class="row">
+      <button id="perform" class="primary" title="Types the song live, with the narrator">Perform</button>
+      <button id="play" title="Plays the code in the editor (Ctrl+Enter)">Play code</button>
+      <button id="stop" title="Ctrl+.">Stop</button>
+      <span class="gap"></span>
+      <span class="group"><button id="record" title="Start or stop recording">Record</button><select id="recordWhat" aria-label="What to record"><option value="video">Video + sound</option><option value="audio">Sound (WAV)</option><option value="small">Sound (small file)</option><option value="music">Music only (WAV)</option></select></span>
+      <label class="check" title="Starts with Perform and stops at the end"><input type="checkbox" id="autoRecord">Record shows</label>
+      <span class="group"><button id="mute" aria-pressed="false">Mute</button><input type="range" id="volume" min="0" max="100" aria-label="Volume"></span>
+    </div>
+    <div id="sections" role="list"></div>
+    <div id="caption" aria-live="polite"></div>
+    <div id="editor"></div>
+    <div id="error" role="alert" hidden></div>
+    <details id="mixer"><summary>Mixer</summary><div id="strips"></div></details>
+  </section>
+</main>
+<dialog id="dialog"><form method="dialog"><header><h2></h2><button value="close" aria-label="Close">Close</button></header></form><div class="body"></div></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
