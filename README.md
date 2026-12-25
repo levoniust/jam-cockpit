@@ -13,6 +13,7 @@ Describe a song. A model on your own computer writes it, and then you watch it b
 - **Changes songs**: "make it faster and add an organ".
 - **Radio**: song after song. The next one is written while this one plays.
 - **Quick WAV**: renders a five-minute song in well under a minute.
+- **Agents welcome**: Claude Code, Codex or any other agent on your computer can write songs and run the show. Off until you turn it on: [docs/AGENTS.md](docs/AGENTS.md).
 - **Free play**: the editor is a normal Strudel editor. Type and press Ctrl+Enter.
 
 It comes with three songs, so it also works without any model. Sounds are downloaded the first time they are used and work without internet after that.

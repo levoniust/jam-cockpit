@@ -1,7 +1,7 @@
-// The real app, muted, from start to end: songs, a show with a narrator, both kinds of recording. `node test/app.mjs [--exe=path of a built app] [--only=sound|video|stop|radio]` (parts can run side by side)
+// The real app, muted, from start to end: songs, a show with a narrator, both kinds of recording. `node test/app.mjs [--exe=path of a built app] [--only=sound|video|stop|radio|agent]` (parts can run side by side)
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { wavHeader } from '../src/main/files.mjs';
 import { launch } from './launch.mjs';
 
@@ -104,6 +104,32 @@ if (!only || only === 'radio') await step('radio: a model writes the next song w
     assert.equal(r.titles[0], 'Test tune'); assert.match(r.titles[1], /^Song \d$/, r.log); assert.ok(r.playing && r.stopped); assert.equal(r.off, 'false'); assert.ok(r.songs >= 1);
     assert.match(asked[0], /Already played: Test tune/); assert.match(asked[1], /unknown sound: tr909_nosuchsound/);
   } finally { model.close(); model.closeAllConnections(); }
+});
+if (!only || only === 'agent') await step('an agent can work the app, others cannot', async () => {
+  const { url: at, file } = await page.evaluate(async () => { cockpit.S.voice.engine = 'off'; cockpit.S.record.auto = false; return jam.control(true); });
+  const { key } = JSON.parse(readFileSync(file, 'utf8'));
+  const call = async (method, path, body, headers = {}) => { const r = await fetch(at + path, { method, body: body && JSON.stringify(body), headers: { authorization: `Bearer ${key}`, ...headers } }); const t = await r.text(); try { return { code: r.status, ...JSON.parse(t) }; } catch { return { code: r.status, text: t }; } };
+  assert.equal((await call('GET', '/state', null, { authorization: 'Bearer wrong' })).code, 401);
+  assert.equal((await call('GET', '/state', null, { origin: 'https://example.com' })).code, 403);
+  assert.match((await call('GET', '/', null, { authorization: '' })).text, /POST \/play/);
+  assert.match((await call('GET', '/guide')).text, /\[layers\]/);
+  const bad = await call('POST', '/song', { text: tune.replace('hh*8', 'nosuchsound*8') });
+  assert.equal(bad.ok, false); assert.match(bad.problems.join(), /unknown sound/);
+  assert.equal((await call('POST', '/song', { text: tune.replace('.gain', ';fetch("x");x.gain') })).ok, false);
+  const good = await call('POST', '/song', { text: tune.replace('Test tune', "Agent's tune") });
+  assert.equal(good.ok, true); assert.equal(good.song.title, "Agent's tune");
+  assert.equal((await call('POST', '/write', { prompt: 'x' })).code, 409); // no model here
+  const p = await call('POST', '/play', { record: 'audio', part: 3 });
+  assert.equal(p.playing, "Agent's tune");
+  const st = await call('GET', '/state');
+  assert.ok(st.showing && st.recording && st.part >= 3, JSON.stringify(st));
+  assert.equal((await call('POST', '/open', { title: 'night' })).code, 409);
+  await new Promise((r) => setTimeout(r, 1500));
+  await call('POST', '/stop'); await new Promise((r) => setTimeout(r, 1500));
+  assert.match((await call('GET', '/state')).log.join(), /Recorded: Agent/);
+  assert.equal((await call('POST', '/open', { title: 'night bus' })).title, 'Night Bus');
+  await page.evaluate(() => jam.control(false));
+  await assert.rejects(fetch(at)); assert.ok(!existsSync(file));
 });
 await step('no errors in the window', async () => { assert.deepEqual(errors.filter((e) => !/not found! Is it loaded/.test(e)), []); });
 await app.close();

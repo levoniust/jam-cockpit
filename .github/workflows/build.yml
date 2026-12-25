@@ -24,7 +24,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then EXE="$PWD/release/win-unpacked/Jam Cockpit.exe"; X=; else EXE="$PWD/release/linux-unpacked/jam-cockpit"; X="xvfb-run -a -s '-screen 0 1600x1000x24'"; fi
           code=0
-          for part in sound video stop radio; do echo "== $part"; eval "$X node test/app.mjs --only=$part --exe=\"\$EXE\"" || code=1; done
+          for part in sound video stop radio agent; do echo "== $part"; eval "$X node test/app.mjs --only=$part --exe=\"\$EXE\"" || code=1; done
           exit $code
       - uses: actions/upload-artifact@v5
         if: always()

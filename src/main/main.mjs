@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocke
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeControl } from './control.mjs';
 import { makeLibrary, makeRecordings } from './files.mjs';
 import { loadProviders } from './providers/index.mjs';
 import { makeSampleCache } from './samples.mjs';
@@ -24,7 +25,7 @@ if (!arg('data') && !app.requestSingleInstanceLock()) app.quit();
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-eval' data: blob:; worker-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' data: blob: jamcache: https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'";
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain' };
 
-let win, settings, samples, library, recordings, providers;
+let control, win, settings, samples, library, recordings, providers;
 const chats = new Map();
 const folder = () => settings.all().folder || (arg('data') ? join(arg('data'), 'Jam Cockpit') : join(app.getPath('music'), 'Jam Cockpit'));
 
@@ -132,6 +133,8 @@ async function offline(fn, job, before = () => {}) {
     return r.value;
   } finally { hiddenWindows.delete(w); if (!w.isDestroyed()) w.destroy(); }
 }
+api.control = async (on) => { if (on) return control.start(Number(arg('control-port') ?? 4330)); await control.stop(); return null; };
+
 const closeHidden = () => { for (const w of hiddenWindows) w.destroy(); };
 let exporting = null;
 api.exportWav = async ({ title, code, bars, cps }) => {
@@ -205,6 +208,12 @@ app.whenReady().then(async () => {
   library = makeLibrary(folder, join(root, 'songs'));
   recordings = makeRecordings(folder);
   providers = await loadProviders(join(data, 'plugins'));
+  control = makeControl(join(data, 'control.json'), async (what, args) => {
+    if (!win) throw new Error('the window is closed');
+    const r = await win.webContents.executeJavaScript(`cockpit.control(${JSON.stringify(what)}, ${JSON.stringify(args)})`);
+    if (r.error) throw new Error(r.error);
+    return r.value;
+  });
   nativeTheme.themeSource = 'dark';
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   serve(session.defaultSession);
@@ -216,4 +225,5 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('before-quit', closeHidden);
+app.on('will-quit', () => { control?.stop(); });
 app.on('window-all-closed', () => app.quit());

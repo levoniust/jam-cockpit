@@ -2,7 +2,7 @@ import neonRain from '../../songs/neon-rain.jam';
 import nightBus from '../../songs/night-bus.jam';
 import secondSunrise from '../../songs/second-sunrise.jam';
 import { allLines, arrangement, evenOut, layerCode, formatSong, parseSong, sectionCode, songBars, songSeconds, tidySong, wholeSongCode } from '../shared/song.mjs';
-import { OPTIONS, writeSong } from '../shared/writer.mjs';
+import { checkSong, OPTIONS, systemPrompt, writeSong } from '../shared/writer.mjs';
 import { Engine } from './engine.mjs';
 import { Narrator } from './narrator.mjs';
 import { Performer, Stopped } from './performer.mjs';
@@ -105,21 +105,21 @@ performer.addEventListener('say', ({ detail }) => { $('caption').textContent = d
 performer.addEventListener('section', ({ detail }) => { now = detail.index; startedAt = detail.bar; sectionBars = detail.bars; marks(); });
 performer.addEventListener('ending', () => { now = song.sections.length; marks(); });
 
-const recordOptions = () => ({ video: { what: 'video' }, audio: { what: 'audio' }, small: { what: 'audio', format: 'small' }, music: { what: 'audio', sound: 'music' } })[S.record.what];
-async function startRecording() { await recorder.start({ ...recordOptions(), title: song?.title ?? 'Jam' }); buttons(); }
+const recordOptions = (what = S.record.what) => ({ video: { what: 'video' }, audio: { what: 'audio' }, small: { what: 'audio', format: 'small' }, music: { what: 'audio', sound: 'music' } })[what];
+async function startRecording(options = recordOptions()) { await recorder.start({ ...options, title: song?.title ?? 'Jam' }); buttons(); }
 async function stopRecording() {
   const r = await recorder.stop();
   buttons();
   if (r) log(`Recorded: ${r.path.split(/[\\/]/).pop()} (${(r.bytes / 1e6).toFixed(1)} MB)`, 'good', el('button', { textContent: 'Show file', onclick: act(() => jam.show(r.path)) }));
   return r;
 }
-async function perform(from = 0) {
+async function perform(from = 0, recordAs) { // recordAs: undefined = as set in the window, false = no, or audio, video, music
   if (preparing || performer.active || !song) return null;
-  const s = song, record = S.record.auto && !recorder.active;
+  const s = song, record = (recordAs ?? S.record.auto) && !recorder.active, what = recordOptions(recordAs || undefined);
   preparing = true; buttons();
   let recording = false, report = null;
   try {
-    if (record) await recorder.prepare(recordOptions());
+    if (record) await recorder.prepare(what);
     engine.stop();
     await engine.ready;
     const loaded = await engine.preload([...Object.values(s.layers), s.ending.code]);
@@ -132,7 +132,7 @@ async function perform(from = 0) {
       try { await narrator.prepare(lines, S.voice, (i, n) => { p.textContent = `The narrator is getting ready... ${i} of ${n}`; }); } catch (e) { throw new Error(`No show yet, because the narrator failed: ${e.message}. Change it in Settings, or switch it off there.`); }
     }
     preparing = false;
-    if (record) { await startRecording(); recording = true; }
+    if (record) { await startRecording(what); recording = true; }
     const run = performer.perform(s, { voice: speaks ? narrator : null, visible: S.typing, from });
     buttons();
     report = await run;
@@ -195,7 +195,8 @@ function drawModels(list) {
 $('model').onchange = (e) => { if (e.target.value) { const [connection, model] = JSON.parse(e.target.value); S.model = { connection, model }; save(); } };
 
 // ---------- writing
-async function compose({ change = false, prompt = $('prompt').value, quiet = false } = {}) {
+async function compose({ change = false, prompt = $('prompt').value, quiet = false, options = S.options } = {}) {
+  if (writing) throw new Error('A song is being written already.');
   if (!S.model) { connectionsDialog(); throw new Error('Choose a model first. Your songs and the examples play without one.'); }
   if (change && !prompt.trim()) throw new Error('Type what should change, for example: "more bass, and a longer quiet part".');
   const job = { cancel: () => {} }, { connection, model } = S.model;
@@ -208,7 +209,7 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
     let text = '';
     live.textContent = '';
     if (job.stopped) throw new Error('stopped');
-    const chat = jam.chat({ connection, model, creativity: S.options.creativity, ...request, effort: request.effort || undefined }, (e) => {
+    const chat = jam.chat({ connection, model, creativity: options.creativity, ...request, effort: request.effort || undefined }, (e) => {
       thinking = !!e.thinking;
       if (e.text) { text += e.text; words++; live.textContent = text.slice(-1500); logBox.scrollTop = logBox.scrollHeight; }
       onEvent(e);
@@ -218,7 +219,7 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
   };
   try {
     await engine.ready;
-    const r = await writeSong({ ask, inspect: (c, n) => engine.inspect(c, n), sounds: engine.sounds.filter((n) => !n.startsWith('_')), example: [nightBus, secondSunrise, neonRain][Math.floor(Math.random() * 3)], prompt, options: S.options, current: change ? song : null, log: (t) => { if (!quiet) log(t); } });
+    const r = await writeSong({ ask, inspect: (c, n) => engine.inspect(c, n), sounds: engine.sounds.filter((n) => !n.startsWith('_')), example: [nightBus, secondSunrise, neonRain][Math.floor(Math.random() * 3)], prompt, options, current: change ? song : null, log: (t) => { if (!quiet) log(t); } });
     if (job.stopped) throw new Error('stopped');
     if (!quiet) log('Listening to each layer...');
     try {
@@ -327,6 +328,9 @@ function connectionForm(p, c = {}) {
 }
 $('connections').onclick = act(connectionsDialog);
 
+let controlled = null;
+async function startControl() { controlled = null; try { controlled = await jam.control(!!S.control); } catch (e) { S.control = false; save(); throw new Error(`Agents cannot connect: ${e.message}.`); } }
+if (S.control) startControl().catch(fail);
 async function settingsDialog() {
   const v = S.voice, names = el('datalist', { id: 'voiceNames' }), server = v.engine === 'server', set = (k) => (x) => { v[k] = x; save(); };
   const cache = await jam.cacheSize();
@@ -346,6 +350,8 @@ async function settingsDialog() {
     el('h3', { textContent: 'Look' }), el('div', { className: 'two' },
       field('Editor colors', select(engine.themes, S.theme, (x) => { S.theme = x; applyLook(); save(); })), field('Editor text size', el('input', { type: 'number', min: 10, max: 32, value: S.fontSize, onchange: (e) => { S.fontSize = Math.max(10, Math.min(32, Number(e.target.value))); applyLook(); save(); } })),
       field('Waterfall colors', select(PALETTES, S.palette, (x) => { S.palette = x; applyLook(); save(); })), check('Show the typing during a show', S.typing, (x) => { S.typing = x; save(); })),
+    el('h3', { textContent: 'Agents' }), check('Let AI agents and other programs on this computer use the app', !!S.control, async (x) => { S.control = x; save(); await startControl().catch(fail); settingsDialog(); }),
+    ...(controlled ? [el('p', { textContent: `On at ${controlled.url}. Tell your agent to read that address, and that the key is in ${controlled.file}` })] : []),
     el('h3', { textContent: 'Files' }), el('div', { className: 'item' }, el('span', {}, 'Songs and recordings', el('small', { textContent: info.folder })), button('Open', () => jam.openFolder('recordings')), button('Change', async () => { info.folder = await jam.chooseFolder(); settingsDialog(); })),
     el('div', { className: 'item' }, el('span', {}, 'Downloaded sounds', el('small', { textContent: `${cache.files} files, ${(cache.bytes / 1e6).toFixed(0)} MB. They also work without internet` })), button('Delete', async () => { await jam.clearCache(); settingsDialog(); })),
     el('p', {}, `Jam Cockpit ${info.version}. Free software, AGPL-3.0. Music engine: `, button('Strudel', () => jam.openLink('https://strudel.cc'))));
@@ -361,6 +367,7 @@ async function exportWav() {
     const bars = songBars(song) + song.ending.ring + song.ending.tail;
     const { path } = await jam.exportWav({ title: song.title, code: arrangement(song), bars, cps: song.bpm / 240 });
     log(`Saved ${path.split(/[\\/]/).pop()}, ${clock(songSeconds(song))} of music in ${clock((Date.now() - since) / 1000)}.`, 'good', el('button', { textContent: 'Show file', onclick: act(() => jam.show(path)) }));
+    return path;
   } catch (e) { if (/stopped/.test(e.message)) log('Export cancelled.'); else throw e; } finally { cancel.remove(); }
 }
 async function libraryDialog() {
@@ -394,4 +401,56 @@ loadModels().catch(fail);
 if (!saved.voice) jam.voices({ engine: 'system' }).then((l) => { if (!l.length) throw new Error('none'); }).catch(() => { S.voice.engine = 'off'; log('This computer has no built-in voice, so the narrator is off. You can connect a speech server in Settings.'); });
 buttons();
 // For the automatic tests (test/app.mjs); the window's own code never uses it.
-window.cockpit = { evenOut, layerCode, exportWav, radio, radioOff, setSong, engine, narrator, performer, recorder, visuals, S, perform, compose, load, stopAll, get song() { return song; } };
+// ---------- control by another program (see src/main/control.mjs)
+const lastLines = () => [...logBox.children].slice(-8).map((x) => x.innerText.trim()).filter(Boolean);
+const about = (s) => s && { title: s.title, bpm: s.bpm, key: s.key, seconds: Math.round(songSeconds(s)), layers: Object.keys(s.layers), parts: s.sections.map((x) => ({ bars: x.bars, layers: x.layers, say: x.say })) };
+const free = () => { if (performer.active || preparing) throw new Error('a show is playing: POST /stop first'); };
+const quietly = (p) => { p.catch((e) => { if (e.message !== 'stopped' && !(e instanceof Stopped)) fail(e); }); };
+const need = (x, name) => { if (typeof x !== 'string' || !x.trim()) throw new Error(`"${name}" is missing`); return x; };
+const commands = {
+  guide: () => systemPrompt(nightBus),
+  state: () => ({ open: about(song), showing: performer.active, preparing, part: now >= 0 ? now + 1 : null, writing: !!writing, radio: !!onAir, recording: !!recorder.active, muted: S.muted || info.muted, model: S.model?.model ?? null, voice: S.voice.engine, log: lastLines() }),
+  songs: async () => (await jam.songs()).map((x) => x.title),
+  song: () => (song ? formatSong(song) : ''),
+  async putSong({ text }) {
+    free();
+    const { song: s, problems } = parseSong(need(text, 'text'));
+    if (!problems.length) { tidySong(s); problems.push(...(await checkSong(s, (c, n) => engine.inspect(c, n), engine.sounds)).problems); }
+    if (problems.length) return { ok: false, problems };
+    free();
+    setSong(s, { from: await jam.saveSong(s.title, formatSong(s)) });
+    log(`An agent sent the song "${s.title}".`);
+    return { ok: true, song: about(s) };
+  },
+  async open({ title }) {
+    free();
+    const want = need(title, 'title').toLowerCase(), all = await jam.songs(), x = all.find((y) => y.title.toLowerCase() === want) ?? all.find((y) => y.title.toLowerCase().includes(want));
+    if (!x) throw new Error('no such song: GET /songs');
+    load(await jam.loadSong(x.file, x.builtin), x.builtin ? null : x.file);
+    return about(song);
+  },
+  async write({ prompt, minutes }, change = false) {
+    log(`An agent asks: ${need(prompt, 'prompt').slice(0, 300)}`);
+    const r = await compose({ change, prompt, options: { ...S.options, ...(minutes ? { minutes: Math.max(1, Math.min(10, Number(minutes) || 3)) } : {}) } });
+    ready(r);
+    return { ...about(r.song), opened: song === r.song };
+  },
+  change: (a) => commands.write(a, true),
+  async play({ record, part = 1 }) {
+    free();
+    if (record != null && !['audio', 'video', 'music'].includes(record)) throw new Error('"record" must be audio, video or music');
+    const from = Math.max(0, Math.min(song.sections.length - 1, Math.round(Number(part) || 1) - 1));
+    let ended = false, failed = null;
+    const p = perform(from, record === undefined ? undefined : record ?? false).catch((e) => { failed = e; throw e; }).finally(() => { ended = true; });
+    quietly(p);
+    while (!ended && !(performer.active && now >= 0)) await new Promise((r) => setTimeout(r, 100));
+    if (failed) throw failed;
+    return { playing: about(song).title, seconds: about(song).seconds };
+  },
+  stop: () => { stopAll(); return { stopped: true }; },
+  radio({ on = true, prompt }) { if (prompt) $('prompt').value = String(prompt); if (!on) radioOff(); else if (!onAir) quietly(radio()); return { radio: !!onAir }; },
+  export: async () => ({ file: await exportWav() }),
+};
+const control = async (what, args) => { try { return { value: await commands[what](args) }; } catch (e) { return { error: String(e?.message ?? e) }; } };
+
+window.cockpit = { control, evenOut, layerCode, exportWav, radio, radioOff, setSong, engine, narrator, performer, recorder, visuals, S, perform, compose, load, stopAll, get song() { return song; } };
