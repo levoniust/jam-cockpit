@@ -1,6 +1,7 @@
 // The narrator. Every line becomes a WAV file, so the voice goes through the same mix and recording as the music.
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -55,13 +56,35 @@ const server = {
 const engines = { system, server }, cache = new Map();
 const pick = (c) => { const e = engines[c.engine]; if (!e) throw new Error(`unknown voice engine ${c.engine}`); return e; };
 export const voices = (c) => pick(c).voices(c);
-export async function speak(c) {
+
+// Spoken lines are kept on disk, so a song you had before starts at once. The oldest go when there are too many.
+let dir = null;
+const MANY = 1500;
+export async function keepIn(folder) {
+  dir = folder;
+  await mkdir(dir, { recursive: true });
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.wav'));
+  if (files.length <= MANY) return;
+  const aged = await Promise.all(files.map(async (f) => [(await stat(join(dir, f))).mtimeMs, f]));
+  await Promise.all(aged.sort((a, b) => a[0] - b[0]).slice(0, files.length - MANY).map(([, f]) => rm(join(dir, f), { force: true })));
+}
+export async function forget() { cache.clear(); if (dir) await Promise.all((await readdir(dir)).filter((f) => f.endsWith('.wav')).map((f) => rm(join(dir, f), { force: true }))); }
+
+async function make(c, id) {
+  const file = dir && join(dir, `${createHash('sha256').update(id).digest('hex').slice(0, 40)}.wav`);
+  if (file) { const old = await readFile(file).catch(() => null); if (old?.length >= 100) return old; }
+  const wav = await pick(c).speak(c);
+  if (wav.length < 100) throw new Error('the voice returned no sound');
+  if (file) await writeFile(`${file}.part`, wav).then(() => rename(`${file}.part`, file)).catch(() => {}); // a full disk is no reason to be silent
+  return wav;
+}
+export function speak(c) {
   const id = JSON.stringify([c.engine, c.url, c.model, c.voice, c.text, c.mood ?? '']);
   if (!cache.has(id)) {
-    const wav = await pick(c).speak(c);
-    if (wav.length < 100) throw new Error('the voice returned no sound');
     if (cache.size > 200) cache.delete(cache.keys().next().value);
+    const wav = make(c, id);
     cache.set(id, wav);
+    wav.catch(() => { if (cache.get(id) === wav) cache.delete(id); });
   }
   return cache.get(id);
 }

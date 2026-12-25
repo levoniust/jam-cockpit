@@ -115,7 +115,7 @@ const api = {
   openFolder: async (which) => { const dirs = { recordings: join(folder(), 'recordings'), songs: join(folder(), 'songs'), plugins: join(app.getPath('userData'), 'plugins') }; if (!dirs[which]) return; const { mkdir } = await import('node:fs/promises'); await mkdir(dirs[which], { recursive: true }); await shell.openPath(dirs[which]); },
   async chooseFolder() { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) settings.set({ folder: r.filePaths[0] }); return folder(); },
   openLink: async (url) => { if (/^https:\/\//.test(url)) await shell.openExternal(url); },
-  cacheSize: () => samples.size(), clearCache: () => samples.clear(),
+  cacheSize: () => samples.size(), clearCache: async () => { await voice.forget(); return samples.clear(); },
   fullscreen: async (on) => { win.setFullScreen(on ?? !win.isFullScreen()); return win.isFullScreen(); },
 };
 
@@ -205,6 +205,7 @@ function createWindow() {
 app.whenReady().then(async () => {
   const data = app.getPath('userData');
   settings = makeSettings(data, safeStorage);
+  voice.keepIn(join(data, 'voice')).catch(() => {});
   samples = makeSampleCache(join(data, 'samples'));
   library = makeLibrary(folder, join(root, 'songs'));
   recordings = makeRecordings(folder);

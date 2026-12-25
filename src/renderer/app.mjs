@@ -57,6 +57,7 @@ $('split').onpointerdown = (e) => { e.target.setPointerCapture(e.pointerId); e.t
 let song = null, file = null;
 function setSong(s, { from = null, show = true } = {}) {
   song = s; file = from; S.lastSong = from; save();
+  rehearseSoon();
   $('songTitle').textContent = s.title;
   $('songInfo').textContent = [`${s.bpm} bpm`, s.key, `${songBars(s)} bars`, clock(songSeconds(s))].filter(Boolean).join(' · ');
   $('sections').replaceChildren(...s.sections.map((x, i) => el('button', { textContent: x.bars, title: `Part ${i + 1}: ${x.layers.join(', ')}${x.say ? `\n"${words(x.say)}"` : ''}\nClick to ${'start here, or to jump here during a show'}`, style: `flex:${x.bars}`, onclick: act(() => (performer.active ? (performer.jump(i), marks()) : perform(i))) })));
@@ -115,6 +116,18 @@ async function stopRecording() {
   if (r) log(`Recorded: ${r.path.split(/[\\/]/).pop()} (${(r.bytes / 1e6).toFixed(1)} MB)`, 'good', el('button', { textContent: 'Show file', onclick: act(() => jam.show(r.path)) }));
   return r;
 }
+// The voice is made before you press Perform: for a new song before it is called ready, for an opened one in the background.
+let rehearseTimer;
+function rehearseSoon(ms = 1200) {
+  clearTimeout(rehearseTimer);
+  rehearseTimer = setTimeout(async () => {
+    if (!song || preparing || performer.active || writing) return;
+    try {
+      if (S.voice.engine !== 'off') await narrator.rehearse(allLines(song), S.voice, S.options);
+      if (!performer.active && !preparing) await engine.preload([...Object.values(song.layers), song.ending.code]);
+    } catch { /* Perform tries again and says what is wrong */ }
+  }, ms);
+}
 async function perform(from = 0, recordAs) { // recordAs: undefined = as set in the window, false = no, or audio, video, music
   if (preparing || performer.active || !song) return null;
   const s = song, record = (recordAs ?? S.record.auto) && !recorder.active, what = recordOptions(recordAs || undefined);
@@ -126,12 +139,15 @@ async function perform(from = 0, recordAs) { // recordAs: undefined = as set in 
     await engine.ready;
     const loaded = await engine.preload([...Object.values(s.layers), s.ending.code]);
     if (loaded.failed.length) log(`${loaded.failed.length} sound(s) could not be loaded. Is there internet?`, 'bad');
-    const lines = allLines({ ...s, sections: s.sections.slice(from) });
+    const rest = { ...s, sections: s.sections.slice(from) }, lines = allLines(rest);
+    let bar = 0;
+    const at = new Map(); // seconds until a line is spoken
+    for (const x of [...rest.sections, { say: s.ending.say, bars: 0 }]) { if (!at.has(x.say)) at.set(x.say, (bar * 240) / s.bpm); bar += x.bars; }
     narrator.volume = S.voice.volume; narrator.ducking = S.voice.ducking;
     const speaks = S.voice.engine !== 'off' && lines.length;
     if (speaks) {
       const p = log('The narrator is getting ready...');
-      try { await narrator.prepare(lines, S.voice, (i, n) => { p.textContent = `The narrator is getting ready... ${i} of ${n}`; }, S.options); } catch (e) { throw new Error(`No show yet, because the narrator failed: ${e.message}. Change it in Settings, or switch it off there.`); }
+      try { await narrator.prepare(lines, S.voice, (i, n) => { p.textContent = `The narrator is getting ready... ${i} of ${n}`; }, S.options, lines.map((l) => at.get(l)), (e) => log(`The narrator stopped: ${e.message}.`, 'bad')); p.remove(); } catch (e) { p.remove(); if (e.message === 'stopped') throw e; throw new Error(`No show yet, because the narrator failed: ${e.message}. Change it in Settings, or switch it off there.`); }
     }
     preparing = false;
     if (record) { await startRecording(what); recording = true; }
@@ -145,6 +161,7 @@ async function perform(from = 0, recordAs) { // recordAs: undefined = as set in 
     if (recording && recorder.active) await stopRecording().catch(fail);
     recorder.active || recorder.release();
     buttons();
+    rehearseSoon();
   }
   return report;
 }
@@ -167,7 +184,7 @@ for (const input of document.querySelectorAll('[data-o]')) {
   const k = input.dataset.o;
   if (LISTS[k]) input.append(...LISTS[k].map(([v, t]) => new Option(t, v)));
   input.value = S.options[k];
-  input.onchange = () => { S.options[k] = ['minutes', 'waves', 'creativity'].includes(k) ? Number(input.value) : k === 'bpm' ? (input.value ? Math.max(40, Math.min(200, Number(input.value))) : '') : input.value; summary(); save(); };
+  input.onchange = () => { S.options[k] = ['minutes', 'waves', 'creativity'].includes(k) ? Number(input.value) : k === 'bpm' ? (input.value ? Math.max(40, Math.min(200, Number(input.value))) : '') : input.value; summary(); save(); if (k === 'tone' || k === 'emotion') rehearseSoon(); };
 }
 summary();
 
@@ -224,12 +241,17 @@ async function compose({ change = false, prompt = $('prompt').value, quiet = fal
     const r = await writeSong({ ask, inspect: (c, n) => engine.inspect(c, n), sounds: engine.sounds.filter((n) => !n.startsWith('_')), example: [nightBus, secondSunrise, neonRain][Math.floor(Math.random() * 3)], prompt, options, current: change ? song : null, log: (t) => { if (!quiet) log(t); } });
     if (job.stopped) throw new Error('stopped');
     if (!quiet) log('Listening to each layer...');
+    const lines = S.voice.engine === 'off' ? [] : allLines(r.song), q = lines.length && !quiet ? log('Recording the narrator...') : null, voiceJob = {};
+    const voiced = lines.length ? narrator.rehearse(lines, S.voice, S.options, (i, n) => { if (q) q.textContent = `Recording the narrator... ${i} of ${n}`; }, voiceJob).catch((e) => { log(`The narrator is not ready: ${e.message}. The song is saved.`, 'bad'); }) : null;
     try {
       const levels = await jam.measure({ codes: Object.keys(r.song.layers).map((n) => layerCode(r.song, n)), bars: 8, cps: r.song.bpm / 240 }), changed = evenOut(r.song, levels);
       if (changed.length && !quiet) log(`Loudness corrected: ${changed.join(', ')}.`);
     } catch (e) { if (!quiet) log(`The loudness was not checked (${e.message}).`); }
-    if (job.stopped) throw new Error('stopped');
+    if (job.stopped) { voiceJob.off = true; throw new Error('stopped'); }
     const name = await jam.saveSong(r.song.title, formatSong(r.song));
+    job.cancel = () => { voiceJob.off = true; }; // the song is finished: this only skips the wait for the voice
+    p.textContent = 'The song is written.'; clearInterval(tick);
+    await voiced;
     if (r.dropped.length) log(`Left out, because it could not be repaired: ${r.dropped.join(', ')}.`);
     return { song: r.song, file: name };
   } catch (e) { if (job.stopped) { log('Cancelled.'); throw new Error('stopped'); } throw e; } finally {
@@ -340,11 +362,12 @@ async function hear() {
   const line = HEAR[S.options.tone] ?? 'Good evening. This is how I sound when the music starts.';
   await engine.ctx.resume();
   await narrator.prepare([line], S.voice, undefined, S.options);
+  rehearseSoon();
   narrator.volume = S.voice.volume; narrator.say(line);
 }
 $('hear').onclick = act(async () => { $('hear').disabled = true; try { await hear(); } finally { $('hear').disabled = false; } });
 async function settingsDialog() {
-  const v = S.voice, names = el('datalist', { id: 'voiceNames' }), server = v.engine === 'server', set = (k) => (x) => { v[k] = x; save(); };
+  const v = S.voice, names = el('datalist', { id: 'voiceNames' }), server = v.engine === 'server', set = (k) => (x) => { v[k] = x; save(); if (k !== 'ducking') rehearseSoon(3000); };
   const cache = await jam.cacheSize();
   const fetchNames = async () => { const l = await jam.voices(v); names.replaceChildren(...l.map((n) => new Option(n))); return l; };
   const voiceInput = text(v.voice, set('voice'), { placeholder: server ? 'name of the voice' : 'standard voice' });
@@ -365,7 +388,7 @@ async function settingsDialog() {
     el('h3', { textContent: 'Agents' }), check('Let AI agents and other programs on this computer use the app', !!S.control, async (x) => { S.control = x; save(); await startControl().catch(fail); settingsDialog(); }),
     ...(controlled ? [el('p', { textContent: `On at ${controlled.url}. Tell your agent to read that address, and that the key is in ${controlled.file}` })] : []),
     el('h3', { textContent: 'Files' }), el('div', { className: 'item' }, el('span', {}, 'Songs and recordings', el('small', { textContent: info.folder })), button('Open', () => jam.openFolder('recordings')), button('Change', async () => { info.folder = await jam.chooseFolder(); settingsDialog(); })),
-    el('div', { className: 'item' }, el('span', {}, 'Downloaded sounds', el('small', { textContent: `${cache.files} files, ${(cache.bytes / 1e6).toFixed(0)} MB. They also work without internet` })), button('Delete', async () => { await jam.clearCache(); settingsDialog(); })),
+    el('div', { className: 'item' }, el('span', {}, 'Downloaded sounds and spoken lines', el('small', { textContent: `${cache.files} files, ${(cache.bytes / 1e6).toFixed(0)} MB. They also work without internet` })), button('Delete', async () => { await jam.clearCache(); settingsDialog(); })),
     el('p', {}, `Jam Cockpit ${info.version}. Free software, AGPL-3.0. Music engine: `, button('Strudel', () => jam.openLink('https://strudel.cc'))));
 }
 $('settings').onclick = act(settingsDialog);

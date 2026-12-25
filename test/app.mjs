@@ -57,6 +57,20 @@ if (!only || only === 'sound') await step('a show with a narrator, recorded as W
   assert.ok(l.length > 210 && l.length < 270, `length ${l.length / 10} s`); // 19 bars at 200 bpm = 22.8 s
   return `${l.length / 10} s, loudest ${Math.max(...l).toFixed(2)}`;
 });
+if (!only || only === 'video') await step('the voice is ready before Perform, and a slow voice does not hold up a show', async () => {
+  let made = [], wait = 0;
+  const slow = createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { made.push(JSON.parse(b).input); setTimeout(() => r.end(Buffer.concat([wavHeader(hum.length, 24000, 1), hum])), wait); }); }).listen(0, '127.0.0.1');
+  await new Promise((r) => slow.once('listening', r));
+  const at = `http://127.0.0.1:${slow.address().port}`, go = () => page.evaluate(async () => { const c = cockpit, t = performance.now(); let first; const on = () => { first ??= performance.now() - t; }; c.performer.addEventListener('section', on); const p = c.perform().catch((e) => e.message); while (!first) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setTimeout(r, 500)); const ready = c.narrator.lines.size; c.stopAll(); await p; c.performer.removeEventListener('section', on); return { first, ready }; });
+  await page.evaluate(([text, at]) => { const c = cockpit; c.S.record.auto = false; c.S.voice = { ...c.S.voice, engine: 'server', url: at, voice: 'x' }; c.load(text); }, [tune, at]);
+  for (let i = 0; i < 100 && made.length < 4; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(made.length, 4, 'made in the background'); const warm = await go(); assert.equal(made.length, 4, 'nothing is made twice'); assert.equal(warm.ready, 4); assert.ok(warm.first < 2500, `${warm.first} ms`);
+  wait = 1000; made = []; // four new lines of a second each: the show starts before the last one
+  const long = tune.replace(/^bpm: \d+/m, 'bpm: 60').replace(/line\./g, 'other line.').replace('Goodbye.', 'So long.');
+  await page.evaluate((text) => { cockpit.load(text); }, long); const cold = await go();
+  assert.ok(cold.ready >= 2 && cold.ready < 4, `started with ${cold.ready} lines`); slow.close(); slow.closeAllConnections();
+  return `${Math.round(warm.first)} ms, ${Math.round(cold.first)} ms with a slow voice`;
+});
 if (!only || only === 'video') await step('a show recorded as video', async () => { const r = await show('video'), f = recorded(r, /\.(mp4|webm)$/); const size = statSync(f).size; assert.ok(size > 200000, `${size} bytes`); return `${f} ${(size / 1e6).toFixed(1)} MB`; });
 if (!only || only === 'video') await step('an encoder that refuses is replaced, and a dead one leaves no empty file', async () => {
   const r = await page.evaluate(async () => {

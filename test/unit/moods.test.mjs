@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { speak } from '../../src/main/voice.mjs';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { forget, keepIn, speak } from '../../src/main/voice.mjs';
 import { EMOTIONS, MOODS, moodOf, readLine, STYLE_MOOD, words } from '../../src/shared/moods.mjs';
 import { formatSong, parseSong, tidySong, trimOpening } from '../../src/shared/song.mjs';
 import { OPTIONS, songRequest } from '../../src/shared/writer.mjs';
@@ -38,4 +41,13 @@ test('a bare opening is shortened, a good one is left alone', () => {
   const a = song(150, 4, [16, 'kick'], [16, 'kick', 'hats'], [16, 'kick', 'hats', 'bass'], [16, 'kick', 'hats', 'bass', 'keys'], [16, 'pad']);
   assert.ok(trimOpening(a)); assert.deepEqual(a.sections.map((x) => x.bars), [4, 8, 8, 16, 16]); assert.deepEqual(a.sections[1].layers, ['kick', 'hats', 'bass']);
   const b = song(126, 8, [8, 'keys'], [8, 'kick', 'keys'], [16, 'kick', 'hats', 'bass', 'keys']); assert.ok(!trimOpening(b));
+});
+test('spoken lines are kept, made once, and errors are not kept', async () => {
+  let n = 0, ok = false;
+  const s = createServer((q, r) => { q.resume(); q.on('end', () => { n++; r.statusCode = ok ? 200 : 500; r.end(Buffer.alloc(200)); }); }).listen(0, '127.0.0.1');
+  await new Promise((r) => s.once('listening', r));
+  const dir = mkdtempSync(join(tmpdir(), 'jam-unit-')), c = { engine: 'server', url: `http://127.0.0.1:${s.address().port}`, model: 'x', voice: 'v', text: 'Kept.' };
+  await keepIn(dir); await assert.rejects(speak(c)); ok = true;
+  await Promise.all([speak(c), speak(c)]); assert.equal(n, 2); assert.equal(readdirSync(dir).length, 1);
+  await forget(); assert.equal(readdirSync(dir).length, 0); await speak(c); assert.equal(n, 3); s.close();
 });
