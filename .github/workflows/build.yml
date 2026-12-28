@@ -27,5 +27,5 @@ jobs:
           for part in sound video stop radio agent; do echo "== $part"; eval "$X node test/app.mjs --only=$part --exe=\"\$EXE\"" || code=1; done
           exit $code
       - uses: actions/upload-artifact@v5
-        if: always()
-        with: { name: 'jam-cockpit-${{ matrix.dist }}', path: "release/Jam-Cockpit-*", retention-days: 14 }
+        if: always() && startsWith(github.ref, 'refs/tags/v')
+        with: { name: 'jam-cockpit-${{ matrix.dist }}', path: "release/Jam-Cockpit-*", retention-days: 1 }
